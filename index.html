@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kate's Original Gadgets | Dashboard</title>
+    <link rel="stylesheet" href="assets/css/styles.css">
+  </head>
+  <body data-page="dashboard">
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="index.html" aria-label="Kate&#x27;s Original Gadgets dashboard">
+        <span class="brand-mark">K<span>+</span></span>
+        <span class="brand-name">kate's original<br><strong>gadgets</strong></span>
+      </a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link" data-page="dashboard" href="index.html"><span class="nav-icon">⌂</span>Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="pages/inventory.html"><span class="nav-icon">▤</span>Inventory</a>
+          <a class="nav-link" data-page="transfers" href="pages/transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="pages/sales.html"><span class="nav-icon">＄</span>Sales</a>
+          <a class="nav-link" data-page="history" href="pages/history.html"><span class="nav-icon">◷</span>Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="pages/analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+        </nav>
+        <div class="side-bottom">
+          <div class="local-card">
+            <span class="local-dot"></span>
+            <div>
+              <strong>Local records</strong>
+              <small>Saved on this device</small>
+            </div>
+          </div>
+          <button id="clear-data" class="text-button">Clear all local records</button>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <strong>Dashboard</strong>
+          </div>
+          <div class="topbar-right">
+            <label class="sr-only" for="branch-select">Choose your actual branch</label>
+            <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
+            <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
+            <span class="today-label" id="today-label"></span>
+            <span class="avatar">K</span>
+          </div>
+        </header>
+        <div class="content">
+          <div class="notice">
+            <span class="notice-icon">i</span>
+            <span id="storage-note-text"></span>
+          </div>
+          <section>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">YOUR STORE AT A GLANCE</p>
+                <h1>Good day, Kate <span class="wave">✦</span></h1>
+                <p class="muted">Here’s what’s happening at <span class="current-branch">your actual location</span>.</p>
+              </div>
+              <a class="button button-dark" href="pages/inventory.html">＋ Add a product</a>
+            </div>
+            <div class="stat-grid">
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-icon peach">▤</span>
+                  <span class="stat-caption">IN THIS BRANCH</span>
+                </div>
+                <div class="stat-value" id="stat-products">
+                  0
+                </div>
+                <div class="stat-foot">
+                  Products in inventory
+                </div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-icon violet">◉</span>
+                  <span class="stat-caption">UNITS ON HAND</span>
+                </div>
+                <div class="stat-value" id="stat-units">
+                  0
+                </div>
+                <div class="stat-foot">
+                  Across all products
+                </div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-icon yellow">!</span>
+                  <span class="stat-caption">NEEDS ATTENTION</span>
+                </div>
+                <div class="stat-value" id="stat-low">
+                  0
+                </div>
+                <div class="stat-foot">
+                  At or below reorder level
+                </div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-icon green">＄</span>
+                  <span class="stat-caption">SALES TODAY</span>
+                </div>
+                <div class="stat-value" id="stat-today">
+                  $0.00
+                </div>
+                <div class="stat-foot">
+                  Recorded in this browser
+                </div>
+              </article>
+            </div>
+            <div class="dashboard-grid">
+              <article class="panel chart-panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Sales activity</h2>
+                    <p class="muted">Recorded sales · last 7 days</p>
+                  </div>
+                  <span class="record-tag">RECORDED SALES</span>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="dashboard-chart" aria-label="Sales chart for the last seven days"></canvas>
+                  <div id="dashboard-chart-empty" class="chart-empty">
+                    No sales recorded yet.
+                    <br>
+                    Record a sale to see activity here.
+                  </div>
+                </div>
+              </article>
+              <article class="panel attention-panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Stock to watch</h2>
+                    <p class="muted">At or below reorder level</p>
+                  </div>
+                  <a class="inline-link" href="pages/inventory.html">View inventory →</a>
+                </div>
+                <div id="low-stock-list" class="mini-list">
+                </div>
+              </article>
+            </div>
+            <article class="panel recent-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Recent activity</h2>
+                  <p class="muted">Latest inventory changes</p>
+                </div>
+                <a class="inline-link" href="pages/history.html">See history →</a>
+              </div>
+              <div id="recent-activity" class="activity-list">
+              </div>
+            </article>
+          </section>
+          <footer class="footer-note">
+            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
+          </footer>
+        </div>
+      </main>
+    </div>
+    <div class="modal-backdrop" id="branch-modal" hidden="">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="branch-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">BRANCH SETTINGS</p>
+            <h2 id="branch-modal-title">Add your branch</h2>
+          </div>
+          <button class="close-button" id="close-branch-modal" aria-label="Close dialog">×</button>
+        </div>
+        <form id="branch-form">
+          <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
+          <div class="form-message" id="branch-message" aria-live="polite">
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="button button-outline" id="cancel-branch">Cancel</button>
+            <button type="submit" class="button button-dark">Add branch</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <script src="assets/js/common.js"></script>
+    <script src="assets/js/dashboard.js"></script>
+  </body>
+</html>

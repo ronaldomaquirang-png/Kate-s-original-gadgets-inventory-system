@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kate's Original Gadgets | Inventory history</title>
+    <link rel="stylesheet" href="../assets/css/styles.css">
+  </head>
+  <body data-page="history">
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="../index.html" aria-label="Kate&#x27;s Original Gadgets dashboard"><span class="brand-mark">K<span>+</span></span><span class="brand-name">kate's original<br><strong>gadgets</strong></span></a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link" data-page="dashboard" href="../index.html"><span class="nav-icon">⌂</span>Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="inventory.html"><span class="nav-icon">▤</span>Inventory</a>
+          <a class="nav-link" data-page="transfers" href="transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon">＄</span>Sales</a>
+          <a class="nav-link" data-page="history" href="history.html"><span class="nav-icon">◷</span>Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+        </nav>
+        <div class="side-bottom">
+          <div class="local-card">
+            <span class="local-dot"></span>
+            <div>
+              <strong>Local records</strong>
+              <small>Saved on this device</small>
+            </div>
+          </div>
+          <button id="clear-data" class="text-button">Clear all local records</button>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <strong>Inventory history</strong>
+          </div>
+          <div class="topbar-right">
+            <label class="sr-only" for="branch-select">Choose your actual branch</label>
+            <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
+            <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
+            <span class="today-label" id="today-label"></span>
+            <span class="avatar">K</span>
+          </div>
+        </header>
+        <div class="content">
+          <div class="notice">
+            <span class="notice-icon">i</span>
+            <span id="storage-note-text"></span>
+          </div>
+          <section>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">A TIMELINE OF CHANGES</p>
+                <h1>Inventory history</h1>
+                <p class="muted">Product, stock, transfer, and sale events entered in this browser.</p>
+              </div>
+            </div>
+            <article class="panel history-panel">
+              <div class="history-tools">
+                <label class="search-box"><span>⌕</span><input id="history-search" type="search" placeholder="Search history..." aria-label="Search history"></label>
+                <select id="history-type" class="filter-select" aria-label="Filter history type"><option value="all">All activity</option><option value="product">Products</option><option value="stock">Stock changes</option><option value="transfer">Transfers</option><option value="sale">Sales</option><option value="delete">Deletions</option></select>
+              </div>
+              <div id="history-list" class="history-list">
+              </div>
+            </article>
+          </section>
+          <footer class="footer-note">
+            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
+          </footer>
+        </div>
+      </main>
+    </div>
+    <div class="modal-backdrop" id="branch-modal" hidden="">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="branch-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">BRANCH SETTINGS</p>
+            <h2 id="branch-modal-title">Add your branch</h2>
+          </div>
+          <button class="close-button" id="close-branch-modal" aria-label="Close dialog">×</button>
+        </div>
+        <form id="branch-form">
+          <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
+          <div class="form-message" id="branch-message" aria-live="polite">
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="button button-outline" id="cancel-branch">Cancel</button>
+            <button type="submit" class="button button-dark">Add branch</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <script src="../assets/js/common.js"></script>
+    <script src="../assets/js/history.js"></script>
+  </body>
+</html>

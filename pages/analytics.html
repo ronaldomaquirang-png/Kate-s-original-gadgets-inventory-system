@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kate's Original Gadgets | Sales analytics</title>
+    <link rel="stylesheet" href="../assets/css/styles.css">
+  </head>
+  <body data-page="analytics">
+    <div class="app">
+      <aside class="sidebar">
+        <a class="brand" href="../index.html" aria-label="Kate&#x27;s Original Gadgets dashboard"><span class="brand-mark">K<span>+</span></span><span class="brand-name">kate's original<br><strong>gadgets</strong></span></a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link" data-page="dashboard" href="../index.html"><span class="nav-icon">⌂</span>Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="inventory.html"><span class="nav-icon">▤</span>Inventory</a>
+          <a class="nav-link" data-page="transfers" href="transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon">＄</span>Sales</a>
+          <a class="nav-link" data-page="history" href="history.html"><span class="nav-icon">◷</span>Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+        </nav>
+        <div class="side-bottom">
+          <div class="local-card">
+            <span class="local-dot"></span>
+            <div>
+              <strong>Local records</strong>
+              <small>Saved on this device</small>
+            </div>
+          </div>
+          <button id="clear-data" class="text-button">Clear all local records</button>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <div class="breadcrumb">
+            <strong>Sales analytics</strong>
+          </div>
+          <div class="topbar-right">
+            <label class="sr-only" for="branch-select">Choose your actual branch</label>
+            <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
+            <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
+            <span class="today-label" id="today-label"></span>
+            <span class="avatar">K</span>
+          </div>
+        </header>
+        <div class="content">
+          <div class="notice">
+            <span class="notice-icon">i</span>
+            <span id="storage-note-text"></span>
+          </div>
+          <section>
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">PAST PERFORMANCE</p>
+                <h1>Sales analytics</h1>
+                <p class="muted">Compare branch and product sales for your selected period.</p>
+              </div>
+            </div>
+            <article class="panel analytics-filter">
+              <label class="analytics-control">Branch<select id="analytics-branch"></select></label>
+              <label class="analytics-control">Product category<select id="analytics-category"></select></label>
+              <label class="analytics-control">Period<select id="analytics-period"><option value="month">This month</option><option value="last-month">Last month</option><option value="year">This year (optional)</option><option value="custom">Custom dates</option></select></label>
+              <div class="date-fields" id="custom-date-fields" hidden="">
+                <label>From<input type="date" id="analytics-from"></label>
+                <label>To<input type="date" id="analytics-to"></label>
+              </div>
+              <button id="apply-analytics" class="button button-dark">Apply dates</button>
+            </article>
+            <div class="stat-grid analytics-stats">
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-caption">RECORDED REVENUE</span>
+                  <span class="stat-icon green">＄</span>
+                </div>
+                <div class="stat-value" id="analytics-revenue">
+                  $0.00
+                </div>
+                <div class="stat-foot">
+                  For the selected period
+                </div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-caption">UNITS SOLD</span>
+                  <span class="stat-icon violet">▤</span>
+                </div>
+                <div class="stat-value" id="analytics-units">
+                  0
+                </div>
+                <div class="stat-foot">
+                  For the selected period
+                </div>
+              </article>
+              <article class="stat-card">
+                <div class="stat-top">
+                  <span class="stat-caption">SALES ENTRIES</span>
+                  <span class="stat-icon peach">◷</span>
+                </div>
+                <div class="stat-value" id="analytics-count">
+                  0
+                </div>
+                <div class="stat-foot">
+                  For the selected period
+                </div>
+              </article>
+            </div>
+            <div class="dashboard-grid analytics-grid">
+              <article class="panel chart-panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Branch sales</h2>
+                    <p class="muted" id="analytics-chart-description">Revenue by branch</p>
+                  </div>
+                  <span class="record-tag">RECORDED SALES</span>
+                </div>
+                <div class="chart-wrap analytics-chart-wrap">
+                  <canvas id="analytics-chart" aria-label="Revenue comparison chart by branch"></canvas>
+                  <div id="analytics-chart-empty" class="chart-empty">
+                    No sales in this period.
+                    <br>
+                    Record sales to build your history.
+                  </div>
+                </div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading">
+                  <div>
+                    <h2>Top products</h2>
+                    <p class="muted">By units sold in selected period</p>
+                  </div>
+                </div>
+                <div id="top-products" class="mini-list">
+                </div>
+              </article>
+            </div>
+            <article class="panel recent-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Sales in range</h2>
+                  <p class="muted">Individual records by branch</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table id="analytics-sales-table">
+                  <thead>
+                    <tr>
+                      <th>DATE</th>
+                      <th>BRANCH</th>
+                      <th>PRODUCT</th>
+                      <th>CATEGORY</th>
+                      <th>UNITS</th>
+                      <th>UNIT PRICE</th>
+                      <th>TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-sales-body"></tbody>
+                </table>
+              </div>
+              <div id="analytics-sales-empty" class="empty-inline">
+                No recorded sales for this period.
+              </div>
+            </article>
+          </section>
+          <footer class="footer-note">
+            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
+          </footer>
+        </div>
+      </main>
+    </div>
+    <div class="modal-backdrop" id="branch-modal" hidden="">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="branch-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">BRANCH SETTINGS</p>
+            <h2 id="branch-modal-title">Add your branch</h2>
+          </div>
+          <button class="close-button" id="close-branch-modal" aria-label="Close dialog">×</button>
+        </div>
+        <form id="branch-form">
+          <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
+          <div class="form-message" id="branch-message" aria-live="polite">
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="button button-outline" id="cancel-branch">Cancel</button>
+            <button type="submit" class="button button-dark">Add branch</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <script src="../assets/js/common.js"></script>
+    <script src="../assets/js/analytics.js"></script>
+  </body>
+</html>
