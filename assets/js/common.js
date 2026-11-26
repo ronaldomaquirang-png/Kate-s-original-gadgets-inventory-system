@@ -208,12 +208,6 @@ function fillSharedControls() {
   fillCategorySelect('sale-category', 'All categories');
   fillCategorySelect('analytics-category', 'All categories');
 
-  const notice = document.getElementById('storage-note-text');
-  if (notice) {
-    notice.textContent = branches.length ?
-      'Your records are saved in this browser only. They are not shared or synced between devices.' :
-      'Start by adding your actual branch location with the ＋ Branch button. Records stay in this browser and are not shared online.';
-  }
 }
 
 function fillCategorySelect(id, firstLabel) {

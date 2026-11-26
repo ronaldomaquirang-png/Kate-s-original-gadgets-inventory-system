@@ -265,34 +265,7 @@ button {
   margin: auto;
 }
 
-.notice {
-  border: 1px solid #f0dfc7;
-  background: #fffaf1;
-  color: #736852;
-  font-size: 10px;
-  border-radius: 7px;
-  padding: 10px 13px;
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  margin-bottom: 27px;
-}
 
-.notice strong {
-  color: #5e5037;
-}
-
-.notice-icon {
-  border: 1px solid #c8a969;
-  color: #9c7d3f;
-  font: 700 10px Georgia, serif;
-  border-radius: 50%;
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  text-align: center;
-  line-height: 13px;
-}
 
 .view {
   display: none;
@@ -1287,12 +1260,6 @@ form input[readonly] {
     display: none;
   }
 
-  .notice {
-    align-items: flex-start;
-    line-height: 1.6;
-    margin-bottom: 20px;
-  }
-
   .page-heading {
     align-items: flex-start;
     gap: 10px;
@@ -1492,19 +1459,6 @@ body {
   color: #a32361;
   background: #ffd3e7;
   border: 2px solid white;
-}
-
-.notice {
-  color: #87385f;
-  background: #fff0f7;
-  border-color: #f5bdd6;
-  border-radius: 12px;
-  box-shadow: 0 4px 13px #bd3b7810;
-}
-
-.notice-icon {
-  color: #d43b83;
-  border-color: #e486b0;
 }
 
 .eyebrow {
@@ -1814,7 +1768,6 @@ body {
 .text-button,
 .breadcrumb,
 .today-label,
-.notice,
 .muted,
 .button,
 .category-button,
