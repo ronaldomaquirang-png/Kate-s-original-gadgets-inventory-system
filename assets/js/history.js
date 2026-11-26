@@ -6,7 +6,7 @@ function renderHistory() {
     return item.branch === currentBranch && text.includes(search) &&
       (type === 'all' || item.type === type);
   });
-  const symbols = { product: '＋', stock: '▤', transfer: '⇄', sale: '$', delete: '×' };
+  const symbols = { product: '＋', stock: '▤', transfer: '⇄', sale: '₱', delete: '×' };
   document.getElementById('history-list').innerHTML = items.length ? items.map(function (item) {
     return '<div class="history-item"><span class="history-symbol">' + (symbols[item.type] || '•') +
       '</span><div class="history-detail"><strong>' + escapeHtml(item.title) + '</strong><p>' +

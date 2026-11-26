@@ -42,7 +42,7 @@ function renderDashboard() {
   }).slice(0, 4);
   document.getElementById('recent-activity').innerHTML = events.length ?
     events.map(function (item) {
-      const symbols = { product: '＋', stock: '▤', transfer: '⇄', sale: '$', delete: '×' };
+      const symbols = { product: '＋', stock: '▤', transfer: '⇄', sale: '₱', delete: '×' };
       return '<div class="activity-row"><span class="activity-mark">' + (symbols[item.type] || '•') +
         '</span><div class="activity-copy"><strong>' + escapeHtml(item.title) + '</strong> · ' +
         escapeHtml(item.detail) + '</div><span class="activity-date">' + formatDate(item.date) + '</span></div>';

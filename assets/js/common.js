@@ -64,7 +64,7 @@ function makeId() {
 }
 
 function money(amount) {
-  return '$' + Number(amount || 0).toFixed(2);
+  return '₱' + Number(amount || 0).toFixed(2);
 }
 
 function escapeHtml(value) {
@@ -138,7 +138,7 @@ function drawSalesChart(canvasId, emptyId, values) {
     context.lineTo(width - right, y);
     context.stroke();
     context.fillStyle = '#ae7e96';
-    context.fillText('$' + Math.round(max * (3 - line) / 3), left - 7, y);
+    context.fillText('₱' + Math.round(max * (3 - line) / 3), left - 7, y);
   }
 
   const step = chartWidth / values.length;
