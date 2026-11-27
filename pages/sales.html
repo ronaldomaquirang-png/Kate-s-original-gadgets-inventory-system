@@ -54,10 +54,10 @@
             <div class="form-layout">
               <article class="panel form-panel">
                 <h2>Sale details</h2>
-                <p class="muted form-intro">Choose the branch and product category for this sale.</p>
+                <p class="muted form-intro">Choose a branch and product. The product category will appear automatically.</p>
                 <form id="sale-form">
                   <label>Branch<select id="sale-branch" required=""></select></label>
-                  <label>Product category<select id="sale-category"></select></label>
+                  <label>Product category<select id="sale-category" disabled aria-label="Product category, selected automatically"><option value="" selected></option></select></label>
                   <label>Product<select id="sale-product" required=""></select></label>
                   <div class="form-two">
                     <label>Quantity sold<input id="sale-quantity" type="number" min="1" step="1" required="" placeholder="e.g. 1"></label>
