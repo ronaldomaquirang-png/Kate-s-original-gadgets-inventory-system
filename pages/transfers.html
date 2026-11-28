@@ -4,30 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Stock transfers</title>
-    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/transfers.css">
   </head>
   <body data-page="transfers">
     <div class="app">
       <aside class="sidebar">
-        <a class="brand" href="../index.html" aria-label="Kate;s Original Gadgets dashboard"><span class="brand-mark">K<span>+</span></span><span class="brand-name">kate's original<br><strong>gadgets</strong></span></a>
+        <a class="brand" href="../main.html" aria-label="Kate's Original Gadgets dashboard"><img class="brand-mark" src="../src/kate%27s%20logo.png" alt=""><span class="brand-name"><span class="brand-name-main">Kate's</span><span class="brand-name-subtitle">Original Gadgets</span></span></a>
         <nav class="main-nav" aria-label="Main navigation">
-          <a class="nav-link" data-page="dashboard" href="../index.html"><span class="nav-icon">⌂</span>Dashboard</a>
-          <a class="nav-link" data-page="inventory" href="inventory.html"><span class="nav-icon">▤</span>Inventory</a>
-          <a class="nav-link" data-page="transfers" href="transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
-          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon">₱</span>Sales</a>
-          <a class="nav-link" data-page="history" href="history.html"><span class="nav-icon">◷</span>Inventory history</a>
-          <a class="nav-link" data-page="analytics" href="analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+          <a class="nav-link" data-page="dashboard" href="../main.html"><img class="nav-icon" src="../src/home.png" alt="" aria-hidden="true">Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="inventory.html"><img class="nav-icon" src="../src/inventory.png" alt="" aria-hidden="true">Inventory</a>
+          <a class="nav-link" data-page="transfers" href="transfers.html"><img class="nav-icon" src="../src/transfer.png" alt="" aria-hidden="true">Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon" aria-hidden="true">₱</span>Sales</a>
+          <a class="nav-link" data-page="history" href="history.html"><img class="nav-icon" src="../src/history.png" alt="" aria-hidden="true">Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="analytics.html"><img class="nav-icon" src="../src/graph.png" alt="" aria-hidden="true">Sales analytics</a>
+          <a class="nav-link admin-only" id="user-accounts-link" data-page="users" href="users.html" hidden="">User accounts</a>
         </nav>
-        <div class="side-bottom">
-          <div class="local-card">
-            <span class="local-dot"></span>
-            <div>
-              <strong>Local records</strong>
-              <small>Saved on this device</small>
-            </div>
-          </div>
-          <button id="clear-data" class="text-button">Clear all local records</button>
-        </div>
       </aside>
       <main class="main-area">
         <header class="topbar">
@@ -39,7 +30,8 @@
             <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
             <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
             <span class="today-label" id="today-label"></span>
-            <span class="avatar">K</span>
+            <button id="logout-button" class="logout-button" hidden="">Sign out</button>
+            <img class="avatar" src="../src/kate%27s%20logo.png" alt="Kate's Original Gadgets logo">
           </div>
         </header>
         <div class="content">
@@ -49,12 +41,13 @@
                 <p class="eyebrow">MOVE STOCK BETWEEN LOCATIONS</p>
                 <h1>Stock transfers</h1>
                 <p class="muted">Transfer quantities between your branches.</p>
+                <a class="inline-link" href="#transfer-status">View requests and transfer status ↓</a>
               </div>
             </div>
             <div class="form-layout">
               <article class="panel form-panel">
                 <h2>New transfer</h2>
-                <p class="muted form-intro">The selected branch is the source. Both branch quantities and history are updated.</p>
+                <p class="muted form-intro">Sending reduces source stock. The receiving branch adds stock when it confirms delivery.</p>
                 <form id="transfer-form">
                   <label>Product<select id="transfer-product" required=""></select></label>
                   <div class="form-two">
@@ -62,25 +55,96 @@
                     <label>To branch<select id="transfer-to" required=""></select></label>
                   </div>
                   <label>Quantity<input id="transfer-quantity" type="number" min="1" step="1" required="" placeholder="e.g. 5"></label>
+                  <label>Transferred by<input id="transfer-by" required="" maxlength="80" placeholder="Staff member name"></label>
                   <label>Note <span class="optional">(optional)</span><input id="transfer-note" maxlength="120" placeholder="Reason for transfer"></label>
                   <div class="form-message" id="transfer-message" aria-live="polite">
                   </div>
-                  <button class="button button-dark" type="submit">Complete transfer</button>
+                  <button class="button button-dark" type="submit">Send outgoing transfer</button>
                 </form>
               </article>
-              <aside class="panel tip-panel">
-                <span class="tip-icon">⇄</span>
-                <h3>Branch-to-branch movement</h3>
-                <p>Transfers update the branch quantities saved in this browser.</p>
-                <div class="tip-line">
-                </div>
-                <a class="inline-link" href="history.html">View transfer history →</a>
-              </aside>
+              <article class="panel form-panel">
+                <h2>Request stock from another branch</h2>
+                <p class="muted form-intro">Choose a branch with stock to send a request. The source branch must dispatch it before the destination can receive it.</p>
+                <form id="transfer-request-form">
+                  <label>Send request to<select id="request-from" required=""></select></label>
+                  <label>Product<select id="request-product" required=""></select></label>
+                  <label>Quantity requested<input id="request-quantity" type="number" min="1" step="1" required="" placeholder="e.g. 5"></label>
+                  <label>Requested by<input id="request-by" required="" maxlength="80" placeholder="Staff member name"></label>
+                  <label>Note <span class="optional">(optional)</span><input id="request-note" maxlength="120" placeholder="Reason for request"></label>
+                  <div class="form-message" id="request-message" aria-live="polite"></div>
+                  <button class="button button-dark" type="submit">Send stock request</button>
+                </form>
+                <a class="inline-link" href="#pending-transfers">View requests and transfers →</a>
+              </article>
             </div>
+            <div class="form-message" id="tracking-message" aria-live="polite"></div>
+            <div class="stat-grid" id="transfer-status">
+              <article class="stat-card"><div class="stat-caption">PENDING REQUESTS</div><div class="stat-value" id="pending-count">0</div></article>
+              <article class="stat-card"><div class="stat-caption">OUTGOING / INCOMING</div><div class="stat-value" id="outgoing-count">0</div></article>
+              <article class="stat-card"><div class="stat-caption">COMPLETED TRANSFERS</div><div class="stat-value" id="completed-count">0</div></article>
+              <article class="stat-card"><div class="stat-caption">SUPPLIER RESTOCKS</div><div class="stat-value" id="restock-count">0</div></article>
+            </div>
+            <article class="panel table-panel" id="pending-transfers">
+              <div class="panel-heading">
+                <div><h2>Pending requests</h2><p class="muted">Requests need dispatch by the source branch before the destination can receive them.</p></div>
+              </div>
+              <div class="table-scroll">
+                <table id="pending-transfers-table">
+                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>QTY</th><th>REQUESTED BY</th><th>REQUESTED</th><th>ACTION</th></tr></thead>
+                  <tbody id="pending-transfers-body"></tbody>
+                </table>
+              </div>
+              <div class="empty-inline" id="pending-empty">No pending requests for this branch.</div>
+            </article>
+            <article class="panel table-panel">
+              <div class="panel-heading">
+                <div><h2>Outgoing and incoming</h2><p class="muted">Source stock is deducted when sent; destination stock is added on receipt.</p></div>
+              </div>
+              <div class="table-scroll">
+                <table id="outgoing-transfers-table">
+                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>QTY</th><th>TRANSFERRED BY</th><th>SENT</th><th>ACTION</th></tr></thead>
+                  <tbody id="outgoing-transfers-body"></tbody>
+                </table>
+              </div>
+              <div class="empty-inline" id="outgoing-empty">No products in transit for this branch.</div>
+            </article>
+            <div class="form-layout">
+              <article class="panel form-panel">
+                <h2>Receive supplier restock</h2>
+                <p class="muted form-intro">Record stock received directly at <span class="current-branch">your actual location</span>.</p>
+                <form id="restock-form">
+                  <label>Product<select id="restock-product" required=""></select></label>
+                  <label>Quantity received<input id="restock-quantity" type="number" min="1" step="1" required="" placeholder="e.g. 10"></label>
+                  <label>Supplier<input id="restock-supplier" required="" maxlength="100" placeholder="Supplier or source"></label>
+                  <label>Received by<input id="restock-by" required="" maxlength="80" placeholder="Staff member name"></label>
+                  <label>Note <span class="optional">(optional)</span><input id="restock-note" maxlength="120" placeholder="Invoice or delivery note"></label>
+                  <div class="form-message" id="restock-message" aria-live="polite"></div>
+                  <button class="button button-dark" type="submit">Receive stock</button>
+                </form>
+              </article>
+              <article class="panel table-panel">
+                <div class="panel-heading"><div><h2>Completed transfers</h2><p class="muted">Received at either branch.</p></div></div>
+                <div class="table-scroll">
+                  <table id="completed-transfers-table">
+                    <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>QTY</th><th>RECEIVED BY</th><th>RECEIVED</th></tr></thead>
+                    <tbody id="completed-transfers-body"></tbody>
+                  </table>
+                </div>
+                <div class="empty-inline" id="completed-empty">No completed transfers for this branch.</div>
+              </article>
+            </div>
+            <article class="panel table-panel">
+              <div class="panel-heading"><div><h2>Supplier restock history</h2><p class="muted">Receipts recorded for this branch.</p></div></div>
+              <div class="table-scroll">
+                <table id="restock-table">
+                  <thead><tr><th>DATE</th><th>PRODUCT</th><th>QUANTITY</th><th>SUPPLIER</th><th>RECEIVED BY</th><th>NOTE</th></tr></thead>
+                  <tbody id="restock-body"></tbody>
+                </table>
+              </div>
+              <div class="empty-inline" id="restock-empty">No supplier restocks recorded for this branch.</div>
+            </article>
           </section>
-          <footer class="footer-note">
-            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
-          </footer>
+
         </div>
       </main>
     </div>
@@ -95,6 +159,7 @@
         </div>
         <form id="branch-form">
           <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <label>Store address<textarea id="branch-address" required="" maxlength="250" rows="3" placeholder="Enter the full store address"></textarea></label>
           <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
           <div class="form-message" id="branch-message" aria-live="polite">
           </div>
@@ -107,5 +172,6 @@
     </div>
     <script src="../assets/js/common.js"></script>
     <script src="../assets/js/transfers.js"></script>
+    <script src="../assets/js/transfer-tracking.js"></script>
   </body>
 </html>

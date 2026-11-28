@@ -4,33 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Dashboard</title>
-    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/dashboard.css">
   </head>
   <body data-page="dashboard">
     <div class="app">
       <aside class="sidebar">
-        <a class="brand" href="index.html" aria-label="Kate;s Original Gadgets dashboard">
-        <span class="brand-mark">K<span>+</span></span>
-        <span class="brand-name">kate's original<br><strong>gadgets</strong></span>
-      </a>
+        <a class="brand" href="main.html" aria-label="Kate's Original Gadgets dashboard">
+          <img class="brand-mark" src="src/kate%27s%20logo.png" alt="">
+          <span class="brand-name"><span class="brand-name-main">Kate's</span><span class="brand-name-subtitle">Original Gadgets</span></span>
+        </a>
         <nav class="main-nav" aria-label="Main navigation">
-          <a class="nav-link" data-page="dashboard" href="index.html"><span class="nav-icon">⌂</span>Dashboard</a>
-          <a class="nav-link" data-page="inventory" href="pages/inventory.html"><span class="nav-icon">▤</span>Inventory</a>
-          <a class="nav-link" data-page="transfers" href="pages/transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
-          <a class="nav-link" data-page="sales" href="pages/sales.html"><span class="nav-icon">＄</span>Sales</a>
-          <a class="nav-link" data-page="history" href="pages/history.html"><span class="nav-icon">◷</span>Inventory history</a>
-          <a class="nav-link" data-page="analytics" href="pages/analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+          <a class="nav-link" data-page="dashboard" href="main.html"><img class="nav-icon" src="src/home.png" alt="" aria-hidden="true">Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="pages/inventory.html"><img class="nav-icon" src="src/inventory.png" alt="" aria-hidden="true">Inventory</a>
+          <a class="nav-link" data-page="transfers" href="pages/transfers.html"><img class="nav-icon" src="src/transfer.png" alt="" aria-hidden="true">Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="pages/sales.html"><span class="nav-icon" aria-hidden="true">₱</span>Sales</a>
+          <a class="nav-link" data-page="history" href="pages/history.html"><img class="nav-icon" src="src/history.png" alt="" aria-hidden="true">Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="pages/analytics.html"><img class="nav-icon" src="src/graph.png" alt="" aria-hidden="true">Sales analytics</a>
+          <a class="nav-link admin-only" id="user-accounts-link" data-page="users" href="pages/users.html" hidden="">User accounts</a>
         </nav>
-        <div class="side-bottom">
-          <div class="local-card">
-            <span class="local-dot"></span>
-            <div>
-              <strong>Local records</strong>
-              <small>Saved on this device</small>
-            </div>
-          </div>
-          <button id="clear-data" class="text-button">Clear all local records</button>
-        </div>
       </aside>
       <main class="main-area">
         <header class="topbar">
@@ -42,7 +33,8 @@
             <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
             <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
             <span class="today-label" id="today-label"></span>
-            <span class="avatar">K</span>
+            <button id="logout-button" class="logout-button" hidden="">Sign out</button>
+            <img class="avatar" src="src/kate%27s%20logo.png" alt="Kate's Original Gadgets logo">
           </div>
         </header>
         <div class="content">
@@ -50,7 +42,7 @@
             <div class="page-heading">
               <div>
                 <p class="eyebrow">YOUR STORE AT A GLANCE</p>
-                <h1>Good day, Kate <span class="wave">✦</span></h1>
+                <h1>Good day, <span id="greeting-name">Kate</span> <span class="wave">✦</span></h1>
                 <p class="muted">Here’s what’s happening at <span class="current-branch">your actual location</span>.</p>
               </div>
               <a class="button button-dark" href="pages/inventory.html">＋ Add a product</a>
@@ -101,7 +93,7 @@
                   ₱0.00
                 </div>
                 <div class="stat-foot">
-                  Recorded in this browser
+                  Recorded in the shared database
                 </div>
               </article>
             </div>
@@ -147,9 +139,7 @@
               </div>
             </article>
           </section>
-          <footer class="footer-note">
-            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
-          </footer>
+
         </div>
       </main>
     </div>
@@ -164,6 +154,7 @@
         </div>
         <form id="branch-form">
           <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <label>Store address<textarea id="branch-address" required="" maxlength="250" rows="3" placeholder="Enter the full store address"></textarea></label>
           <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
           <div class="form-message" id="branch-message" aria-live="polite">
           </div>

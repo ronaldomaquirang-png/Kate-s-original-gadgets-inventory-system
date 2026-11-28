@@ -4,30 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Inventory</title>
-    <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="../assets/css/inventory.css">
   </head>
   <body data-page="inventory">
     <div class="app">
       <aside class="sidebar">
-        <a class="brand" href="../index.html" aria-label="Kate;s Original Gadgets dashboard"><span class="brand-mark">K<span>+</span></span><span class="brand-name">kate's original<br><strong>gadgets</strong></span></a>
+        <a class="brand" href="../main.html" aria-label="Kate's Original Gadgets dashboard"><img class="brand-mark" src="../src/kate%27s%20logo.png" alt=""><span class="brand-name"><span class="brand-name-main">Kate's</span><span class="brand-name-subtitle">Original Gadgets</span></span></a>
         <nav class="main-nav" aria-label="Main navigation">
-          <a class="nav-link" data-page="dashboard" href="../index.html"><span class="nav-icon">⌂</span>Dashboard</a>
-          <a class="nav-link" data-page="inventory" href="inventory.html"><span class="nav-icon">▤</span>Inventory</a>
-          <a class="nav-link" data-page="transfers" href="transfers.html"><span class="nav-icon">⇄</span>Stock transfers</a>
-          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon">₱</span>Sales</a>
-          <a class="nav-link" data-page="history" href="history.html"><span class="nav-icon">◷</span>Inventory history</a>
-          <a class="nav-link" data-page="analytics" href="analytics.html"><span class="nav-icon">▥</span>Sales analytics</a>
+          <a class="nav-link" data-page="dashboard" href="../main.html"><img class="nav-icon" src="../src/home.png" alt="" aria-hidden="true">Dashboard</a>
+          <a class="nav-link" data-page="inventory" href="inventory.html"><img class="nav-icon" src="../src/inventory.png" alt="" aria-hidden="true">Inventory</a>
+          <a class="nav-link" data-page="transfers" href="transfers.html"><img class="nav-icon" src="../src/transfer.png" alt="" aria-hidden="true">Stock transfers</a>
+          <a class="nav-link" data-page="sales" href="sales.html"><span class="nav-icon" aria-hidden="true">₱</span>Sales</a>
+          <a class="nav-link" data-page="history" href="history.html"><img class="nav-icon" src="../src/history.png" alt="" aria-hidden="true">Inventory history</a>
+          <a class="nav-link" data-page="analytics" href="analytics.html"><img class="nav-icon" src="../src/graph.png" alt="" aria-hidden="true">Sales analytics</a>
+          <a class="nav-link admin-only" id="user-accounts-link" data-page="users" href="users.html" hidden="">User accounts</a>
         </nav>
-        <div class="side-bottom">
-          <div class="local-card">
-            <span class="local-dot"></span>
-            <div>
-              <strong>Local records</strong>
-              <small>Saved on this device</small>
-            </div>
-          </div>
-          <button id="clear-data" class="text-button">Clear all local records</button>
-        </div>
       </aside>
       <main class="main-area">
         <header class="topbar">
@@ -39,7 +30,8 @@
             <select id="branch-select" class="branch-select" aria-label="Choose your actual branch"></select>
             <button id="add-branch-button" class="add-branch-button">＋ Branch</button>
             <span class="today-label" id="today-label"></span>
-            <span class="avatar">K</span>
+            <button id="logout-button" class="logout-button" hidden="">Sign out</button>
+            <img class="avatar" src="../src/kate%27s%20logo.png" alt="Kate's Original Gadgets logo">
           </div>
         </header>
         <div class="content">
@@ -64,7 +56,9 @@
               <div class="panel-heading">
                 <div>
                   <h2>Products <span class="count-pill" id="inventory-count">0</span></h2>
-                  <p class="muted">Quantities shown for <span class="current-branch">your actual location</span></p>
+                  <p class="muted inventory-branch-control">Quantities shown for
+                    <select id="inventory-branch-select" class="filter-select" aria-label="Choose branch for inventory quantities"></select>
+                  </p>
                 </div>
               </div>
               <div class="table-scroll">
@@ -90,9 +84,7 @@
               </div>
             </article>
           </section>
-          <footer class="footer-note">
-            Records are stored in this browser and are not shared online. A production website needs a secure backend and database.
-          </footer>
+
         </div>
       </main>
     </div>
@@ -107,6 +99,7 @@
         </div>
         <form id="branch-form">
           <label>Branch name<input id="branch-name" required="" maxlength="50" placeholder="Type your branch or store location"></label>
+          <label>Store address<textarea id="branch-address" required="" maxlength="250" rows="3" placeholder="Enter the full store address"></textarea></label>
           <button type="button" class="inline-link" id="rename-branch-button" hidden="">Rename current branch instead</button>
           <div class="form-message" id="branch-message" aria-live="polite">
           </div>
@@ -132,37 +125,26 @@
           <label>Category<input id="product-category" required="" maxlength="40" placeholder="e.g. Audio"></label>
           <div class="form-two">
             <label>Unit price<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
-            
+            <label>Low-stock alert at<input id="product-reorder" type="number" min="0" step="1" value="5" required=""></label>
           </div>
-          <label id="initial-stock-label">Starting stock at <span class="current-branch">your actual location</span><input id="product-stock" type="number" min="0" step="1" value="0" required=""></label>
-          <p class="modal-help" id="product-edit-help" hidden="">For another branch, use the stock adjustment action in the inventory list.</p>
+          <p class="eyebrow">SPECIFICATIONS</p>
+          <div class="form-two">
+            <label>Brand<input id="product-brand" maxlength="60" placeholder="e.g. Apple"></label>
+            <label>Model<input id="product-model" maxlength="80" placeholder="e.g. iPhone 16 Pro Max"></label>
+            <label>Variant<input id="product-variant" maxlength="120" placeholder="e.g. 256GB / 512GB / 1TB"></label>
+            <label>RAM<input id="product-ram" maxlength="40" placeholder="e.g. 8GB"></label>
+            <label>Color<input id="product-color" maxlength="40" placeholder="e.g. Desert Titanium"></label>
+          </div>
+          <label>
+            <span id="product-stock-add-prompt">Starting stock at <span class="current-branch">your actual location</span></span>
+            <span id="product-stock-edit-prompt" hidden="">Current stock at <span id="inventory-stock-branch"></span></span>
+            <input id="product-stock" type="number" min="0" step="1" value="0" required="">
+          </label>
           <div class="form-message" id="product-message" aria-live="polite">
           </div>
           <div class="modal-actions">
             <button type="button" class="button button-outline" id="cancel-product">Cancel</button>
             <button type="submit" class="button button-dark" id="save-product">Save product</button>
-          </div>
-        </form>
-      </section>
-    </div>
-    <div class="modal-backdrop" id="stock-modal" hidden="">
-      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="stock-modal-title">
-        <div class="modal-heading">
-          <div>
-            <p class="eyebrow">INVENTORY UPDATE</p>
-            <h2 id="stock-modal-title">Adjust stock</h2>
-          </div>
-          <button class="close-button" id="close-stock-modal" aria-label="Close dialog">×</button>
-        </div>
-        <form id="stock-form">
-          <input type="hidden" id="stock-product-id">
-          <p class="muted">Product: <strong id="stock-product-name"></strong></p>
-          <label>New quantity at <span id="stock-branch-name"></span><input id="stock-quantity" type="number" min="0" step="1" required=""></label>
-          <div class="form-message" id="stock-message" aria-live="polite">
-          </div>
-          <div class="modal-actions">
-            <button type="button" class="button button-outline" id="cancel-stock">Cancel</button>
-            <button type="submit" class="button button-dark">Save quantity</button>
           </div>
         </form>
       </section>

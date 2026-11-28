@@ -12,7 +12,7 @@ function renderHistory() {
       '</span><div class="history-detail"><strong>' + escapeHtml(item.title) + '</strong><p>' +
       escapeHtml(item.detail) + '</p></div><div class="history-meta">' + formatDate(item.date) +
       '<span>' + escapeHtml(item.branch) + '</span></div></div>';
-  }).join('') : '<div class="empty-inline">No local history matches this filter.</div>';
+  }).join('') : '<div class="empty-inline">No history matches this filter.</div>';
 }
 
 document.getElementById('history-search').addEventListener('input', renderHistory);

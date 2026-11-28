@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in | Kate's Original Gadgets</title>
+    <link rel="stylesheet" href="assets/css/login.css">
+  </head>
+  <body class="login-page">
+    <main class="login-card">
+      <img class="login-logo" src="src/kate%27s%20logo.png" alt="Kate's Original Gadgets logo">
+      <h1>Welcome back</h1>
+      <p class="muted">Sign in to Kate's Original Gadgets.</p>
+      <form id="login-form">
+        <label>Username<input id="login-username" name="username" autocomplete="username" required maxlength="30"></label>
+        <label>Password<input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+        <p id="login-message" class="form-message" role="alert"></p>
+        <button id="login-submit" class="button button-dark" type="submit">Sign in</button>
+      </form>
+      <p class="login-help">Accounts are created by your administrator.</p>
+    </main>
+    <script src="assets/js/login.js"></script>
+  </body>
+</html>

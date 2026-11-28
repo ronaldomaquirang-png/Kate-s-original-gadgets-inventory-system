@@ -2,15 +2,11 @@ function fillSaleProducts() {
   const productSelect = document.getElementById('sale-product');
   const selectedProduct = productSelect.value;
   const selectedBranch = document.getElementById('sale-branch').value;
-  const selectedCategory = document.getElementById('sale-category').value;
-  const products = data.products.filter(function (product) {
-    return selectedCategory === 'all' || product.category === selectedCategory;
-  });
-  productSelect.innerHTML = '<option value="">Select a product</option>' + products.map(function (product) {
-    return '<option value="' + product.id + '">' + escapeHtml(product.name) +
+  productSelect.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+    return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
       ' (' + currentQuantity(product, selectedBranch) + ' on hand)</option>';
   }).join('');
-  if (products.some(function (product) { return product.id === selectedProduct; })) {
+  if (data.products.some(function (product) { return product.id === selectedProduct; })) {
     productSelect.value = selectedProduct;
   }
   updateSalePrice();
@@ -20,6 +16,7 @@ function updateSalePrice() {
   const product = data.products.find(function (item) {
     return item.id === document.getElementById('sale-product').value;
   });
+  document.getElementById('sale-category').value = product ? product.category : '';
   document.getElementById('sale-price').value = product ? Number(product.price).toFixed(2) : '';
   updateSaleTotal();
 }
@@ -32,14 +29,14 @@ function updateSaleTotal() {
 
 function renderSaleRecords() {
   const selectedBranch = document.getElementById('sale-branch').value;
-  const selectedCategory = document.getElementById('sale-category').value;
   const sales = data.sales.filter(function (sale) {
-    return sale.branch === selectedBranch && (selectedCategory === 'all' || sale.category === selectedCategory);
+    return sale.branch === selectedBranch;
   }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
   document.getElementById('sale-records-branch').textContent = selectedBranch || 'Choose a branch';
   document.getElementById('sale-records-body').innerHTML = sales.map(function (sale) {
     return '<tr><td>' + new Date(sale.date).toLocaleString() + '</td><td>' + escapeHtml(sale.productName) +
-      '</td><td>' + escapeHtml(sale.category) + '</td><td>' + sale.quantity + '</td><td>' +
+      '</td><td>' + escapeHtml(sale.category) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
+      '</td><td>' + sale.quantity + '</td><td>' +
       money(sale.price) + '</td><td>' + money(sale.total) + '</td></tr>';
   }).join('');
   document.getElementById('sale-records-empty').hidden = sales.length > 0;
@@ -57,13 +54,9 @@ document.getElementById('sale-branch').addEventListener('change', function () {
   fillSaleProducts();
   renderSaleRecords();
 });
-document.getElementById('sale-category').addEventListener('change', function () {
-  fillSaleProducts();
-  renderSaleRecords();
-});
 document.getElementById('sale-quantity').addEventListener('input', updateSaleTotal);
 document.getElementById('sale-price').addEventListener('input', updateSaleTotal);
-document.getElementById('sale-form').addEventListener('submit', function (event) {
+document.getElementById('sale-form').addEventListener('submit', async function (event) {
   event.preventDefault();
   const product = data.products.find(function (item) {
     return item.id === document.getElementById('sale-product').value;
@@ -72,10 +65,12 @@ document.getElementById('sale-form').addEventListener('submit', function (event)
   const quantity = Number(document.getElementById('sale-quantity').value);
   const price = Number(document.getElementById('sale-price').value);
   const date = new Date(document.getElementById('sale-date').value);
+  const soldBy = document.getElementById('sale-sold-by').value.trim();
   const message = document.getElementById('sale-message');
   message.className = 'form-message';
-  if (!branches.includes(saleBranch)) { message.textContent = 'Choose a branch for this sale.'; return; }
+  if (!getAccessibleBranches().includes(saleBranch)) { message.textContent = 'Choose a branch for this sale.'; return; }
   if (!product) { message.textContent = 'Choose a product first.'; return; }
+  if (!soldBy) { message.textContent = 'Enter who made this sale.'; return; }
   if (!Number.isInteger(quantity) || quantity < 1) {
     message.textContent = 'Quantity must be a whole number above zero.';
     return;
@@ -94,6 +89,7 @@ document.getElementById('sale-form').addEventListener('submit', function (event)
     productId: product.id,
     productName: product.name,
     category: product.category,
+    soldBy: soldBy,
     quantity: quantity,
     price: price,
     total: total,
@@ -102,16 +98,14 @@ document.getElementById('sale-form').addEventListener('submit', function (event)
   });
   product.stock[saleBranch] -= quantity;
   addEvent('sale', 'Sale recorded: ' + product.name, quantity + ' units · ' + money(total), saleBranch);
-  if (saveData()) {
-    const category = document.getElementById('sale-category').value;
+  if (await saveData()) {
     document.getElementById('sale-form').reset();
     document.getElementById('sale-branch').value = saleBranch;
-    document.getElementById('sale-category').value = category;
     setDefaultSaleDate();
     fillSharedControls();
     fillSaleProducts();
     renderSaleRecords();
-    message.textContent = 'Sale saved in this browser.';
+    message.textContent = serverMode ? 'Sale saved to the shared inventory.' : 'Sale saved in this browser.';
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
