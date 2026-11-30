@@ -23,6 +23,8 @@ function openDatabase(filename) {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT,
+      firebase_uid TEXT,
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('admin', 'staff')),
@@ -41,6 +43,17 @@ function openDatabase(filename) {
       revision INTEGER NOT NULL,
       data_json TEXT NOT NULL
     );
+  `);
+  const userColumns = db.prepare('PRAGMA table_info(users)').all().map(function (column) {
+    return column.name;
+  });
+  if (!userColumns.includes('email')) db.exec('ALTER TABLE users ADD COLUMN email TEXT');
+  if (!userColumns.includes('firebase_uid')) db.exec('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email COLLATE NOCASE)
+      WHERE email IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS users_firebase_uid_unique ON users(firebase_uid)
+      WHERE firebase_uid IS NOT NULL;
   `);
   db.prepare('INSERT OR IGNORE INTO app_state (id, revision, data_json) VALUES (1, 0, ?)').run(JSON.stringify(EMPTY_DATA));
   return db;
@@ -66,17 +79,37 @@ function findUserById(db, id) {
   return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
 }
 
+function findUserByFirebaseUid(db, uid) {
+  return db.prepare(`
+    SELECT id, username, email, firebase_uid AS firebaseUid,
+      display_name AS displayName, role, branch, disabled, created_at AS createdAt
+    FROM users WHERE firebase_uid = ?
+  `).get(uid);
+}
+
 function createUser(db, user) {
   db.prepare(`
-    INSERT INTO users (id, username, display_name, password_hash, role, branch, disabled, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-  `).run(user.id, user.username, user.displayName, user.passwordHash, user.role, user.branch, user.createdAt);
+    INSERT INTO users (id, username, email, firebase_uid, display_name, password_hash, role, branch, disabled, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+  `).run(
+    user.id,
+    user.email,
+    user.email,
+    user.firebaseUid,
+    user.displayName,
+    user.passwordHash || '',
+    user.role,
+    user.branch,
+    user.createdAt
+  );
 }
 
 function listUsers(db) {
   return db.prepare(`
-    SELECT id, username, display_name AS displayName, role, branch, disabled, created_at AS createdAt
-    FROM users ORDER BY username COLLATE NOCASE
+    SELECT id, COALESCE(email, username) AS email,
+      (firebase_uid IS NOT NULL) AS authLinked,
+      display_name AS displayName, role, branch, disabled, created_at AS createdAt
+    FROM users ORDER BY email COLLATE NOCASE
   `).all();
 }
 
@@ -88,7 +121,7 @@ function createSession(db, tokenHash, userId, expiresAt) {
 
 function getSessionUser(db, tokenHash, now = Date.now()) {
   return db.prepare(`
-    SELECT users.id, users.username, users.display_name AS displayName, users.role, users.branch
+    SELECT users.id, users.username, users.email, users.display_name AS displayName, users.role, users.branch
     FROM sessions JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND users.disabled = 0
   `).get(tokenHash, now);
@@ -115,6 +148,7 @@ module.exports = {
   saveAppState,
   findUserByUsername,
   findUserById,
+  findUserByFirebaseUid,
   createUser,
   listUsers,
   createSession,

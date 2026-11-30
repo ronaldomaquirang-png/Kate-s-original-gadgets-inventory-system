@@ -1,9 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const { createAppServer } = require('../server');
-const { createUser, saveAppState } = require('../server/db');
-const { hashPassword } = require('../server/auth');
+const { openDatabase, createUser, saveAppState } = require('../server/db');
 
 const initialData = {
   branches: ['North', 'South'],
@@ -24,32 +22,111 @@ const initialData = {
 };
 
 async function startTestServer() {
-  const server = createAppServer({ dbPath: ':memory:', production: false });
-  createUser(server.database, {
-    id: crypto.randomUUID(),
-    username: 'admin',
+  const db = openDatabase(':memory:');
+  const firebase = createFirebaseMock();
+  const adminIdentity = await firebase.auth.createUser({
+    email: 'admin@example.com',
+    password: 'admin-password-123',
+    displayName: 'Store Admin'
+  });
+  createUser(db, {
+    id: adminIdentity.uid,
+    firebaseUid: adminIdentity.uid,
+    email: adminIdentity.email,
     displayName: 'Store Admin',
-    passwordHash: hashPassword('admin-password-123'),
     role: 'admin',
     branch: null,
     createdAt: new Date().toISOString()
   });
-  saveAppState(server.database, 0, initialData);
+  saveAppState(db, 0, initialData);
+  const stateStore = createMemoryStateStore();
+  const server = createAppServer({
+    db: db,
+    production: false,
+    firebase: firebase,
+    stateStore: stateStore
+  });
   await new Promise(function (resolve) { server.listen(0, '127.0.0.1', resolve); });
   return {
     server: server,
-    baseUrl: 'http://127.0.0.1:' + server.address().port
+    baseUrl: 'http://127.0.0.1:' + server.address().port,
+    firebase: firebase
   };
 }
 
-async function signIn(baseUrl, username, password) {
-  const response = await fetch(baseUrl + '/api/login', {
+function createFirebaseMock() {
+  const usersByEmail = new Map();
+  const usersByUid = new Map();
+  let nextId = 1;
+  return {
+    auth: {
+      async createUser(properties) {
+        if (usersByEmail.has(properties.email)) {
+          throw Object.assign(new Error('Email already exists.'), { code: 'auth/email-already-exists' });
+        }
+        const user = Object.assign({ uid: 'firebase-user-' + nextId++, disabled: false }, properties);
+        usersByEmail.set(user.email, user);
+        usersByUid.set(user.uid, user);
+        return { uid: user.uid, email: user.email };
+      },
+      async verifyIdToken(token) {
+        const uid = String(token).replace(/^id-token:/, '');
+        const user = usersByUid.get(uid);
+        if (!user || user.disabled || token !== 'id-token:' + uid) {
+          throw Object.assign(new Error('Invalid token.'), { code: 'auth/invalid-id-token' });
+        }
+        return { uid: uid, email: user.email };
+      },
+      async updateUser(uid, updates) {
+        const user = usersByUid.get(uid);
+        if (!user) throw new Error('Firebase user not found.');
+        Object.assign(user, updates);
+      },
+      async deleteUser(uid) {
+        const user = usersByUid.get(uid);
+        if (!user) return;
+        usersByUid.delete(uid);
+        usersByEmail.delete(user.email);
+      },
+      async signIn(email, password) {
+        const user = usersByEmail.get(email);
+        if (!user || user.password !== password || user.disabled) return null;
+        return 'id-token:' + user.uid;
+      }
+    },
+    firestore: {}
+  };
+}
+
+function createMemoryStateStore() {
+  let state;
+  function copy(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+  return {
+    async initialize(legacyState) {
+      if (!state) state = copy(legacyState);
+    },
+    async get() {
+      return copy(state);
+    },
+    async save(expectedRevision, data) {
+      if (state.revision !== expectedRevision) return false;
+      state = { revision: expectedRevision + 1, data: copy(data) };
+      return true;
+    }
+  };
+}
+
+async function signIn(context, email, password) {
+  const idToken = await context.firebase.auth.signIn(email, password);
+  const response = await fetch(context.baseUrl + '/api/login', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Origin: baseUrl
+      Origin: context.baseUrl
     },
-    body: JSON.stringify({ username: username, password: password })
+    body: JSON.stringify({ idToken: idToken })
   });
   const result = await response.json();
   return { response: response, result: result, cookie: (response.headers.get('set-cookie') || '').split(';')[0] };
@@ -77,7 +154,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
   const anonymousData = await fetch(context.baseUrl + '/api/data');
   assert.equal(anonymousData.status, 401);
 
-  const admin = await signIn(context.baseUrl, 'admin', 'admin-password-123');
+  const admin = await signIn(context, 'admin@example.com', 'admin-password-123');
   assert.equal(admin.response.status, 200);
   const dashboardPage = await fetch(context.baseUrl + '/', {
     headers: { Cookie: admin.cookie }
@@ -95,7 +172,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     method: 'POST',
     headers: authorizedHeaders(context.baseUrl, admin.cookie, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({
-      username: 'north.staff',
+      email: 'north.staff@example.com',
       displayName: 'North Staff',
       password: 'staff-password-123',
       role: 'staff',
@@ -105,7 +182,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
   assert.equal(createStaff.status, 201);
   const createdStaff = await createStaff.json();
 
-  const staffLogin = await signIn(context.baseUrl, 'north.staff', 'staff-password-123');
+  const staffLogin = await signIn(context, 'north.staff@example.com', 'staff-password-123');
   assert.equal(staffLogin.response.status, 200);
   const staffAccountsPage = await fetch(context.baseUrl + '/pages/users.html', {
     headers: { Cookie: staffLogin.cookie },

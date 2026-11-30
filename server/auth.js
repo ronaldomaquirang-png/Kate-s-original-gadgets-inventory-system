@@ -36,7 +36,8 @@ function hashSessionToken(token) {
 function publicUser(user) {
   return {
     id: user.id,
-    username: user.username,
+    email: user.email || '',
+    username: user.email || user.username || '',
     displayName: user.displayName,
     role: user.role,
     branch: user.branch || null
@@ -47,14 +48,14 @@ function validateNewUser(input, branches) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('Account details are required.');
   }
-  const username = normalizeUsername(input.username);
+  const email = String(input.email || '').trim().toLowerCase();
   const displayName = String(input.displayName || '').trim();
   const role = input.role;
   const branch = role === 'staff' ? String(input.branch || '') : null;
   const password = String(input.password || '');
 
-  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
-    throw new Error('Username must be 3–30 characters using letters, numbers, dots, underscores, or hyphens.');
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Enter a valid email address.');
   }
   if (displayName.length < 2 || displayName.length > 80) {
     throw new Error('Enter a display name between 2 and 80 characters.');
@@ -65,10 +66,12 @@ function validateNewUser(input, branches) {
   if (role !== 'admin' && role !== 'staff') throw new Error('Choose a valid account role.');
   if (role === 'staff' && !branches.includes(branch)) throw new Error('Choose an existing branch for this staff account.');
   return {
-    id: crypto.randomUUID(),
-    username,
+    id: '',
+    email,
+    firebaseUid: '',
     displayName,
-    passwordHash: hashPassword(password),
+    password,
+    passwordHash: '',
     role,
     branch,
     createdAt: new Date().toISOString()

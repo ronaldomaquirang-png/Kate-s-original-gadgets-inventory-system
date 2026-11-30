@@ -19,13 +19,14 @@ function renderUsers() {
   body.innerHTML = users.map(function (user) {
     const branch = user.role === 'staff' ?
       '<select class="user-branch-select" data-user-id="' + escapeHtml(user.id) + '" aria-label="Assigned branch for ' +
-      escapeHtml(user.username) + '">' + branches.map(function (name) {
+      escapeHtml(user.email) + '">' + branches.map(function (name) {
         return '<option value="' + escapeHtml(name) + '"' + (name === user.branch ? ' selected' : '') +
           '>' + escapeHtml(name) + '</option>';
       }).join('') + '</select>' : '—';
     const status = user.disabled ? 'Disabled' : 'Active';
-    return '<tr><td><strong>' + escapeHtml(user.displayName) + '</strong><small>@' +
-      escapeHtml(user.username) + '</small></td><td>' + (user.role === 'admin' ? 'Admin' : 'Staff') +
+    return '<tr><td><strong>' + escapeHtml(user.displayName) + '</strong><small>' +
+      escapeHtml(user.email) + (user.authLinked ? '' : ' - Not linked to Firebase') +
+      '</small></td><td>' + (user.role === 'admin' ? 'Admin' : 'Staff') +
       '</td><td>' + branch + '</td><td><span class="status-pill ' +
       (user.disabled ? 'status-out' : 'status-ok') + '">' + status + '</span></td><td><button class="action-button" type="button" data-user-action="toggle" data-user-id="' +
       escapeHtml(user.id) + '">' + (user.disabled ? 'Activate' : 'Disable') + '</button></td></tr>';
@@ -65,7 +66,7 @@ userForm.addEventListener('submit', async function (event) {
   document.getElementById('create-user-button').disabled = true;
   const payload = {
     displayName: document.getElementById('user-display-name').value.trim(),
-    username: document.getElementById('user-username').value.trim(),
+    email: document.getElementById('user-email').value.trim(),
     role: document.getElementById('user-role').value,
     branch: userBranchSelect.value,
     password: document.getElementById('user-password').value

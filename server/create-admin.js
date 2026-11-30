@@ -1,6 +1,6 @@
 const readline = require('node:readline');
 const { openDatabase, createUser } = require('./db');
-const { hashPassword, normalizeUsername } = require('./auth');
+const { initializeFirebase } = require('./firebase');
 
 function ask(question) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -57,30 +57,77 @@ function askHidden(question) {
 async function main() {
   const db = openDatabase(process.env.DATABASE_PATH);
   try {
-    const adminCount = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get().count;
-    if (adminCount) throw new Error('An admin account already exists. Sign in and create additional accounts from User accounts.');
+    const firebase = initializeFirebase();
+    const linkedAdmins = db.prepare(`
+      SELECT id, firebase_uid AS firebaseUid
+      FROM users
+      WHERE role = 'admin' AND firebase_uid IS NOT NULL
+      ORDER BY created_at
+    `).all();
+    let activeFirebaseAdmin = false;
+    for (const admin of linkedAdmins) {
+      try {
+        await firebase.auth.getUser(admin.firebaseUid);
+        activeFirebaseAdmin = true;
+      } catch (error) {
+        if (error.code !== 'auth/user-not-found') throw error;
+      }
+    }
+    if (activeFirebaseAdmin) {
+      throw new Error('A Firebase admin account already exists. Sign in and create additional accounts from User accounts.');
+    }
+    if (linkedAdmins.length > 1) {
+      throw new Error('Multiple deleted admin profiles were found. Ask an administrator to reconcile them before creating another admin.');
+    }
+    const deletedFirebaseAdmin = linkedAdmins[0] || null;
+    const legacyAdmin = db.prepare(
+      "SELECT id FROM users WHERE role = 'admin' AND firebase_uid IS NULL AND disabled = 0 ORDER BY created_at LIMIT 1"
+    ).get();
+    const profileToLink = deletedFirebaseAdmin || legacyAdmin;
 
-    const username = normalizeUsername(await ask('Admin username: '));
+    const email = (await ask('Admin email: ')).toLowerCase();
     const displayName = await ask('Admin display name: ');
     const password = await askHidden('Admin password (minimum 12 characters): ');
     const confirmation = await askHidden('Confirm password: ');
-    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Username must be 3–30 characters using letters, numbers, dots, underscores, or hyphens.');
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
     if (displayName.length < 2 || displayName.length > 80) throw new Error('Display name must be between 2 and 80 characters.');
     if (password.length < 12 || Buffer.byteLength(password, 'utf8') > 128) {
       throw new Error('Password must be at least 12 characters and no more than 128 bytes.');
     }
     if (password !== confirmation) throw new Error('Passwords do not match.');
 
-    createUser(db, {
-      id: require('node:crypto').randomUUID(),
-      username: username,
-      displayName: displayName,
-      passwordHash: hashPassword(password),
-      role: 'admin',
-      branch: null,
-      createdAt: new Date().toISOString()
+    const identity = await firebase.auth.createUser({
+      email: email,
+      password: password,
+      displayName: displayName
     });
-    console.log('Admin account created. Start the server with npm start.');
+    try {
+      if (profileToLink) {
+        db.prepare(`
+          UPDATE users SET username = ?, email = ?, firebase_uid = ?, display_name = ?, password_hash = '', disabled = 0
+          WHERE id = ?
+        `).run(email, email, identity.uid, displayName, profileToLink.id);
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(profileToLink.id);
+      } else {
+        createUser(db, {
+          id: identity.uid,
+          firebaseUid: identity.uid,
+          email: email,
+          displayName: displayName,
+          role: 'admin',
+          branch: null,
+          createdAt: new Date().toISOString()
+        });
+      }
+    } catch (error) {
+      try {
+        await firebase.auth.deleteUser(identity.uid);
+      } catch (cleanupError) {
+        throw new Error('The local admin profile could not be created, and its Firebase account could not be removed. Remove that account in Firebase Authentication. ' + cleanupError.message);
+      }
+      throw error;
+    }
+    console.log('Firebase admin account created. Start the server with npm start.');
   } finally {
     db.close();
   }

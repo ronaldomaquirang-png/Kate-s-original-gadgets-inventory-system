@@ -46,7 +46,7 @@
                 <h2>Create account</h2>
                 <form id="user-form">
                   <label>Display name<input id="user-display-name" required maxlength="80"></label>
-                  <label>Username<input id="user-username" required minlength="3" maxlength="30" autocomplete="off"></label>
+                  <label>Email<input id="user-email" type="email" required maxlength="254" autocomplete="email"></label>
                   <label>Role<select id="user-role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
                   <label id="user-branch-field">Assigned branch<select id="user-branch" required></select></label>
                   <label>Password<input id="user-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><small>Use at least 12 characters.</small></label>

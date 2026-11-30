@@ -1,3 +1,8 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { firebaseConfig } from './firebase-config.js';
+
+const auth = getAuth(initializeApp(firebaseConfig));
 const loginForm = document.getElementById('login-form');
 const loginMessage = document.getElementById('login-message');
 const loginButton = document.getElementById('login-submit');
@@ -34,21 +39,40 @@ loginForm.addEventListener('submit', async function (event) {
   loginMessage.className = 'form-message';
   loginMessage.textContent = '';
   loginButton.disabled = true;
-  const credentials = {
-    username: document.getElementById('login-username').value.trim(),
-    password: document.getElementById('login-password').value
-  };
+  let serverSessionCreated = false;
+
   try {
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    const idToken = await credential.user.getIdToken();
     const response = await fetch('/api/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials)
+      body: JSON.stringify({ idToken: idToken })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not sign in.');
+    serverSessionCreated = true;
+    await signOut(auth);
     if (result.user.role === 'admin') await importLegacyRecords();
     window.location.replace('/');
   } catch (error) {
+    if (serverSessionCreated) {
+      try {
+        const response = await fetch('/api/logout', { method: 'POST' });
+        if (!response.ok) throw new Error('The server session could not be cleared.');
+      } catch (logoutError) {
+        console.error('Could not clear the server sign-in session.', logoutError);
+      }
+    }
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch (signOutError) {
+        console.error('Could not clear the Firebase sign-in state.', signOutError);
+      }
+    }
     loginMessage.textContent = error.message || 'Could not sign in. Try again.';
     loginButton.disabled = false;
   } finally {

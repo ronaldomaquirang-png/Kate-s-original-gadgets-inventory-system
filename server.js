@@ -6,9 +6,8 @@ const crypto = require('node:crypto');
 const {
   openDatabase,
   getAppState,
-  saveAppState,
-  findUserByUsername,
   findUserById,
+  findUserByFirebaseUid,
   createSession,
   getSessionUser,
   deleteSession,
@@ -19,21 +18,19 @@ const {
 } = require('./server/db');
 const {
   SESSION_DURATION_MS,
-  normalizeUsername,
-  hashPassword,
-  verifyPassword,
   createSessionToken,
   hashSessionToken,
   publicUser,
   validateNewUser
 } = require('./server/auth');
 const { normalizeData, projectDataForUser, mergeStaffData } = require('./server/data');
+const { initializeFirebase } = require('./server/firebase');
+const { FirestoreStateStore } = require('./server/firestore-store');
 
 const ROOT = __dirname;
 const COOKIE_NAME = 'kog_session';
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const loginAttempts = new Map();
-const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -177,8 +174,9 @@ function securityHeaders(response, production) {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   response.setHeader('Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; " +
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; " +
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; " +
     "base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   if (production) response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
@@ -186,7 +184,8 @@ function securityHeaders(response, production) {
 function normalizePublicUser(user) {
   return {
     id: user.id,
-    username: user.username,
+    email: user.email || '',
+    username: user.email || user.username || '',
     displayName: user.displayName,
     role: user.role,
     branch: user.branch || null
@@ -202,6 +201,12 @@ function isEmptyData(data) {
     data.receipts.length === 0;
 }
 
+async function getSharedState(options) {
+  const initializationError = await options.stateReady;
+  if (initializationError) throw initializationError;
+  return options.stateStore.get();
+}
+
 function handleApi(request, response, url, db, options) {
   return (async function () {
     const method = request.method;
@@ -211,23 +216,40 @@ function handleApi(request, response, url, db, options) {
     if (pathname === '/api/login' && method === 'POST') {
       assertSameOrigin(request);
       const body = await readJson(request);
-      const username = normalizeUsername(body.username);
-      const password = String(body.password || '');
       const remoteAddress = String(request.socket.remoteAddress || 'unknown');
       const rateLimitKey = 'ip:' + remoteAddress;
       if (loginIsLimited(rateLimitKey)) {
         throw new HttpError(429, 'Too many sign-in attempts. Try again later.');
       }
-      const user = username.length <= 30 && /^[a-z0-9._-]{3,30}$/.test(username) &&
-        Buffer.byteLength(password, 'utf8') <= 128 ?
-        findUserByUsername(db, username) : null;
-      const storedHash = user ? user.password_hash : DUMMY_PASSWORD_HASH;
-      const passwordMatches = Buffer.byteLength(password, 'utf8') <= 128 && verifyPassword(password, storedHash);
-      if (!user || user.disabled || !passwordMatches) {
+      const idToken = typeof body.idToken === 'string' ? body.idToken : '';
+      if (!idToken || idToken.length > 8192) {
+        recordLoginFailure(rateLimitKey);
+        throw new HttpError(401, 'Email or password is incorrect.');
+      }
+      let decodedToken;
+      try {
+        decodedToken = await options.firebaseAuth.verifyIdToken(idToken, true);
+      } catch (error) {
+        const invalidTokenCodes = [
+          'auth/argument-error',
+          'auth/id-token-expired',
+          'auth/id-token-revoked',
+          'auth/invalid-id-token',
+          'auth/invalid-argument',
+          'auth/user-disabled'
+        ];
+        if (!invalidTokenCodes.includes(error.code)) throw error;
         if (recordLoginFailure(rateLimitKey) >= 10) {
           throw new HttpError(429, 'Too many sign-in attempts. Try again later.');
         }
-        throw new HttpError(401, 'Username or password is incorrect.');
+        throw new HttpError(401, 'Email or password is incorrect.');
+      }
+      const user = findUserByFirebaseUid(db, decodedToken.uid);
+      if (!user || user.disabled) {
+        if (recordLoginFailure(rateLimitKey) >= 10) {
+          throw new HttpError(429, 'Too many sign-in attempts. Try again later.');
+        }
+        throw new HttpError(401, 'Email or password is incorrect.');
       }
       loginAttempts.delete(rateLimitKey);
       const token = createSessionToken();
@@ -253,7 +275,7 @@ function handleApi(request, response, url, db, options) {
     }
 
     if (pathname === '/api/data' && method === 'GET') {
-      const state = getAppState(db);
+      const state = await getSharedState(options);
       const data = projectDataForUser(state.data, user);
       return sendJson(response, 200, {
         data: data,
@@ -265,20 +287,20 @@ function handleApi(request, response, url, db, options) {
     if (pathname === '/api/data/import' && method === 'POST') {
       assertSameOrigin(request);
       if (user.role !== 'admin') throw new HttpError(403, 'Only an admin can import existing records.');
-      const state = getAppState(db);
+      const state = await getSharedState(options);
       if (state.revision !== 0 || state.data.branches.length || state.data.products.length) {
         throw new HttpError(409, 'The shared database already contains records.');
       }
       const body = await readJson(request);
       const data = normalizeData(body.data);
-      if (!saveAppState(db, state.revision, data)) throw new HttpError(409, 'The database changed. Reload and try again.');
+      if (!await options.stateStore.save(state.revision, data)) throw new HttpError(409, 'The database changed. Reload and try again.');
       return sendJson(response, 200, { data: data, revision: state.revision + 1 });
     }
 
     if (pathname === '/api/data' && method === 'PUT') {
       assertSameOrigin(request);
       const body = await readJson(request);
-      const state = getAppState(db);
+      const state = await getSharedState(options);
       if (!Number.isSafeInteger(body.revision) || body.revision !== state.revision) {
         throw new HttpError(409, 'The inventory changed in another session. Reload the page before saving.');
       }
@@ -294,7 +316,7 @@ function handleApi(request, response, url, db, options) {
       } else {
         updated = normalizeData(mergeStaffData(state.data, body.data, user));
       }
-      if (!saveAppState(db, state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
+      if (!await options.stateStore.save(state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
       if (user.role === 'admin') {
         const previousBranches = state.data.branches;
         const removedBranches = previousBranches.filter(function (branch) { return !updated.branches.includes(branch); });
@@ -324,32 +346,62 @@ function handleApi(request, response, url, db, options) {
       assertSameOrigin(request);
       if (user.role !== 'admin') throw new HttpError(403, 'Admin access is required.');
       const body = await readJson(request);
-      const state = getAppState(db);
+      const state = await getSharedState(options);
       let newUser;
       try {
         newUser = validateNewUser(body, state.data.branches);
       } catch (error) {
         throw new HttpError(400, error.message);
       }
+      let identity;
+      try {
+        identity = await options.firebaseAuth.createUser({
+          email: newUser.email,
+          password: newUser.password,
+          displayName: newUser.displayName
+        });
+      } catch (error) {
+        if (error.code === 'auth/email-already-exists') {
+          throw new HttpError(409, 'That email address is already in use.');
+        }
+        if (error.code === 'auth/invalid-email') throw new HttpError(400, 'Enter a valid email address.');
+        if (error.code === 'auth/invalid-password') {
+          throw new HttpError(400, 'Password does not meet the Firebase project password policy.');
+        }
+        if (error.code === 'auth/operation-not-allowed') {
+          throw new HttpError(503, 'Enable email/password sign-in in Firebase Authentication.');
+        }
+        if (error.code === 'auth/too-many-requests') {
+          throw new HttpError(429, 'Too many account requests. Try again later.');
+        }
+        throw error;
+      }
+      newUser.id = identity.uid;
+      newUser.firebaseUid = identity.uid;
       try {
         createUser(db, newUser);
       } catch (error) {
+        try {
+          await options.firebaseAuth.deleteUser(identity.uid);
+        } catch (cleanupError) {
+          throw new Error('The local user profile could not be created, and its Firebase account could not be removed. Remove that account in Firebase Authentication. ' + cleanupError.message);
+        }
         if (String(error.message).includes('UNIQUE constraint failed')) {
-          throw new HttpError(409, 'That username is already in use.');
+          throw new HttpError(409, 'That email address is already in use.');
         }
         throw error;
       }
       return sendJson(response, 201, { user: publicUser(newUser) });
     }
 
-    const userMatch = pathname.match(/^\/api\/users\/([0-9a-f-]+)$/i);
+    const userMatch = pathname.match(/^\/api\/users\/([A-Za-z0-9_-]+)$/);
     if (userMatch && method === 'PATCH') {
       assertSameOrigin(request);
       if (user.role !== 'admin') throw new HttpError(403, 'Admin access is required.');
       const target = findUserById(db, userMatch[1]);
       if (!target) throw new HttpError(404, 'User account not found.');
       const body = await readJson(request);
-      const state = getAppState(db);
+      const state = await getSharedState(options);
       const branch = target.role === 'staff' ? String(body.branch || '') : null;
       if (target.role === 'staff' && !state.data.branches.includes(branch)) {
         throw new HttpError(400, 'Choose an existing branch for this staff account.');
@@ -359,6 +411,9 @@ function handleApi(request, response, url, db, options) {
       if (target.role === 'admin' && disabled) {
         const activeAdmins = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND disabled = 0").get().count;
         if (activeAdmins <= 1) throw new HttpError(400, 'The last active admin cannot be disabled.');
+      }
+      if (target.firebase_uid && Boolean(target.disabled) !== disabled) {
+        await options.firebaseAuth.updateUser(target.firebase_uid, { disabled: disabled });
       }
       updateUser(db, target.id, { branch: branch, disabled: disabled });
       if (disabled || branch !== (target.branch || null)) {
@@ -370,6 +425,9 @@ function handleApi(request, response, url, db, options) {
     throw new HttpError(404, 'API endpoint not found.');
   })().catch(function (error) {
     if (error instanceof HttpError) return sendJson(response, error.status, { error: error.message });
+    if (error && Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+      return sendJson(response, error.status, { error: error.message });
+    }
     console.error('Request failed:', error);
     return sendJson(response, 500, { error: 'The server could not complete the request.' });
   });
@@ -377,9 +435,20 @@ function handleApi(request, response, url, db, options) {
 
 function createAppServer(configuration) {
   const config = configuration || {};
-  const db = openDatabase(config.dbPath || process.env.DATABASE_PATH);
+  const db = config.db || openDatabase(config.dbPath || process.env.DATABASE_PATH);
   const root = path.resolve(config.root || ROOT);
   const production = config.production === undefined ? process.env.NODE_ENV === 'production' : config.production;
+  const firebase = config.firebase || initializeFirebase();
+  const stateStore = config.stateStore || new FirestoreStateStore(firebase.firestore);
+  const stateReady = Promise.resolve()
+    .then(function () { return stateStore.initialize(getAppState(db)); })
+    .then(function () { return null; }, function (error) { return error; });
+  const services = {
+    production: production,
+    firebaseAuth: firebase.auth,
+    stateStore: stateStore,
+    stateReady: stateReady
+  };
   deleteExpiredSessions(db);
 
   const handler = function (request, response) {
@@ -388,7 +457,7 @@ function createAppServer(configuration) {
     try { url = new URL(request.url, 'http://localhost'); } catch {
       return sendJson(response, 400, { error: 'Invalid request URL.' });
     }
-    if (url.pathname.startsWith('/api/')) return handleApi(request, response, url, db, { production: production });
+    if (url.pathname.startsWith('/api/')) return handleApi(request, response, url, db, services);
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'Method not allowed.' });
 
     let pathname;
@@ -428,21 +497,30 @@ function createAppServer(configuration) {
     }
 
     if (extension === '.html' && !isLoginPage) {
-      const state = getAppState(db);
-      let projected;
-      try { projected = projectDataForUser(state.data, user); } catch {
-        response.writeHead(403, { Location: '/login.html', 'Cache-Control': 'no-store' });
-        return response.end();
-      }
-      const bootstrap = {
-        user: normalizePublicUser(user),
-        data: projected,
-        revision: state.revision,
-        isEmpty: isEmptyData(state.data)
-      };
-      const html = content.toString('utf8').replace('</head>',
-        '<script>window.__APP_BOOTSTRAP__=' + safeInlineJson(bootstrap) + ';</script></head>');
-      content = Buffer.from(html);
+      return getSharedState(services).then(function (state) {
+        let projected;
+        try { projected = projectDataForUser(state.data, user); } catch {
+          response.writeHead(403, { Location: '/login.html', 'Cache-Control': 'no-store' });
+          return response.end();
+        }
+        const bootstrap = {
+          user: normalizePublicUser(user),
+          data: projected,
+          revision: state.revision,
+          isEmpty: isEmptyData(state.data)
+        };
+        const html = content.toString('utf8').replace('</head>',
+          '<script>window.__APP_BOOTSTRAP__=' + safeInlineJson(bootstrap) + ';</script></head>');
+        response.writeHead(200, {
+          'Content-Type': MIME_TYPES[extension],
+          'Cache-Control': 'no-store'
+        });
+        if (request.method === 'HEAD') return response.end();
+        response.end(html);
+      }).catch(function (error) {
+        console.error('Could not load shared inventory state:', error);
+        return sendJson(response, 500, { error: 'The shared inventory could not be loaded.' });
+      });
     }
 
     response.writeHead(200, {
@@ -460,6 +538,7 @@ function createAppServer(configuration) {
     https.createServer({ key: fs.readFileSync(keyFile), cert: fs.readFileSync(certFile) }, handler) :
     http.createServer(handler);
   server.database = db;
+  server.stateStore = stateStore;
   return server;
 }
 
