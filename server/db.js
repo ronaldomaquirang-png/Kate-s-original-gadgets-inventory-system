@@ -5,6 +5,8 @@ const { DatabaseSync } = require('node:sqlite');
 const EMPTY_DATA = {
   branches: [],
   branchAddresses: {},
+  categories: [],
+  brands: [],
   products: [],
   events: [],
   sales: [],

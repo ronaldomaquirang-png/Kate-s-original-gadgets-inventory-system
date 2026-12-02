@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Inventory</title>
-    <link rel="stylesheet" href="../assets/css/inventory.css?v=region-codes">
+    <link rel="stylesheet" href="../assets/css/inventory.css?v=unified-products">
   </head>
   <body data-page="inventory">
     <div class="app">
@@ -40,16 +40,17 @@
               <div>
                 <p class="eyebrow">PRODUCT CATALOG</p>
                 <h1>Inventory</h1>
-                <p class="muted">Manage products and stock at <span class="current-branch">your actual location</span>.</p>
+                <p class="muted">Manage gadgets and stock at <span class="current-branch">your actual location</span>.</p>
               </div>
               <button id="add-product-button" class="button button-dark">＋ Add product</button>
             </div>
+            <div id="inventory-notice" class="form-message" role="status" aria-live="polite"></div>
             <div class="inventory-tools panel">
               <div id="category-list" class="category-list" aria-label="Filter by category">
               </div>
               <div class="tool-row">
                 <label class="search-box"><span>⌕</span><input id="inventory-search" type="search" placeholder="Search products..." aria-label="Search products"></label>
-                <select id="stock-filter" class="filter-select" aria-label="Filter by stock status"><option value="all">All phones</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
+                <select id="stock-filter" class="filter-select" aria-label="Filter by stock status"><option value="all">All products</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               </div>
             </div>
             <article class="panel table-panel">
@@ -67,7 +68,7 @@
                     <tr>
                       <th>PRODUCT</th>
                       <th>CATEGORY</th>
-                      <th>IMEI</th>
+                      <th>IMEI / ITEM ID</th>
                       <th>PRICE</th>
                       <th>ON HAND</th>
                       <th>STATUS</th>
@@ -122,41 +123,62 @@
         </div>
         <form id="product-form">
           <input type="hidden" id="edit-product-id">
-          <label>Product name<input id="product-name" required="" maxlength="80" placeholder="e.g. Wireless earbuds"></label>
-          <label>Category<input id="product-category" required="" maxlength="40" placeholder="e.g. Audio"></label>
-          <label>Region code / market (optional)
-            <select id="product-region-code">
-              <option value="">No region code</option>
-            </select>
-            <span id="product-region-preview" class="region-preview" aria-live="polite"></span>
-          </label>
-          <label>Product condition
-            <select id="product-condition" required="">
-              <option value="Brand New">Brand New</option>
-              <option value="Secondhand">Secondhand</option>
-            </select>
-          </label>
-          <label>Unit price<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
-          <p class="eyebrow">SPECIFICATIONS</p>
-          <div class="form-two">
-            <label>Brand<input id="product-brand" maxlength="60" placeholder="e.g. Apple"></label>
-            <label>Model<input id="product-model" maxlength="80" placeholder="e.g. iPhone 16 Pro Max"></label>
-            <label>Variant<input id="product-variant" maxlength="120" placeholder="e.g. 256GB / 512GB / 1TB"></label>
-            <label>RAM<input id="product-ram" maxlength="40" placeholder="e.g. 8GB"></label>
-            <label>Color<input id="product-color" maxlength="40" placeholder="e.g. Desert Titanium"></label>
+          <input type="hidden" id="product-name">
+          <div class="product-form-section">
+            <p class="eyebrow">PRODUCT TYPE</p>
+            <label>Category<input id="product-category" type="text" list="product-categories" required="" maxlength="80" placeholder="Enter a category"></label>
+            <datalist id="product-categories"></datalist>
+            <p class="modal-help">Categories you enter are saved for future products.</p>
           </div>
-          <label>IMEI<input id="product-imei" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" required="" placeholder="15-digit IMEI"></label>
-          <label>IMEI<input id="product-imei" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" required="" placeholder="15-digit IMEI"></label>
+          <div class="product-form-section">
+            <p class="eyebrow">PRODUCT DETAILS</p>
+          <div class="form-two">
+            <label>Brand<input id="product-brand" type="text" list="product-brands" required="" maxlength="80" placeholder="Enter a brand"></label>
+            <datalist id="product-brands"></datalist>
+            <label>Model<input id="product-model" required="" maxlength="80" placeholder="Enter a model"></label>
+            <label>Storage (ROM) <span class="optional">(optional)</span><input id="product-variant" maxlength="120" placeholder="Enter storage capacity if applicable"></label>
+            <label>RAM <span class="optional">(optional)</span><input id="product-ram" maxlength="40" placeholder="e.g. 8GB"></label>
+            <label>Color<input id="product-color" required="" maxlength="40" placeholder="e.g. Natural Titanium"></label>
+            <label>Condition
+              <select id="product-condition" required="">
+                <option value="Brand New">Brand New</option>
+                <option value="Secondhand">Pre-Owned</option>
+              </select>
+            </label>
+            <label>Country of origin
+              <input id="product-country-origin" type="text" list="country-options" required="" maxlength="120" placeholder="Where this device was made">
+              <datalist id="country-options">
+                <option value="China"></option><option value="India"></option><option value="Vietnam"></option>
+                <option value="South Korea"></option><option value="Japan"></option><option value="United States"></option>
+                <option value="Philippines"></option><option value="Other"></option>
+              </datalist>
+              <span class="optional">Enter where the device was manufactured or assembled, not where it was purchased.</span>
+            </label>
+          </div>
+          </div>
+          <div class="product-form-section">
+            <p class="eyebrow">IMEI AND BRANCH</p>
+            <div class="form-two">
+              <label>IMEI 1<input id="product-imei-1" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" placeholder="Enter the 15-digit IMEI" required=""></label>
+              <label>IMEI 2 <span class="optional">(optional)</span><input id="product-imei-2" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" placeholder="Enter another 15-digit IMEI if applicable"></label>
+            </div>
+            <div class="form-two">
+              <label>Selling price (₱)<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="65000.00"></label>
+              <label>Branch
+                <select id="product-branch" required=""></select>
+              </label>
+            </div>
+          </div>
           <div class="form-message" id="product-message" aria-live="polite">
           </div>
           <div class="modal-actions">
             <button type="button" class="button button-outline" id="cancel-product">Cancel</button>
-            <button type="submit" class="button button-dark" id="save-product">Save product</button>
+            <button type="submit" class="button button-dark" id="save-product">Register product</button>
           </div>
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js?v=imei-inventory"></script>
-    <script src="../assets/js/inventory.js?v=imei-inventory"></script>
+    <script src="../assets/js/common.js?v=unified-products"></script>
+    <script src="../assets/js/inventory.js?v=unified-products"></script>
   </body>
 </html>

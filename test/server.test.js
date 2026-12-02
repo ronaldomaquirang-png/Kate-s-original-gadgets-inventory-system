@@ -10,10 +10,13 @@ const initialData = {
     id: 'product-1',
     name: 'Phone',
     category: 'Phones',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     price: 100,
     reorder: 2,
-    specifications: { brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black' },
+    specifications: {
+      brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black',
+      countryOfOrigin: 'China'
+    },
     stock: { North: 1, South: 0 }
   }],
   events: [],
@@ -232,7 +235,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     productName: 'Phone',
     category: 'Phones',
     condition: 'Brand New',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     soldBy: 'North Staff',
     quantity: 1,
     price: 100,
@@ -316,7 +319,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
   }), false);
 });
 
-test('admin inventory writes require one unique IMEI per new phone', async function (t) {
+test('admin can register custom IMEI products and new products require an IMEI', async function (t) {
   const context = await startTestServer();
   t.after(async function () {
     await new Promise(function (resolve, reject) {
@@ -332,7 +335,7 @@ test('admin inventory writes require one unique IMEI per new phone', async funct
   const state = await stateResponse.json();
   const newPhone = Object.assign({}, state.data.products[0], {
     id: 'product-2',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     stock: { North: 1, South: 0 }
   });
   state.data.products.push(newPhone);
@@ -347,7 +350,7 @@ test('admin inventory writes require one unique IMEI per new phone', async funct
   assert.equal(duplicateResponse.status, 400);
   assert.match((await duplicateResponse.json()).error, /IMEIs must be unique/);
 
-  state.data.products[1].imei = '222222222222222';
+  state.data.products[1].imeis = ['222222222222222'];
   const saveResponse = await fetch(context.baseUrl + '/api/data', {
     method: 'PUT',
     headers: authorizedHeaders(context.baseUrl, admin.cookie, {
@@ -358,4 +361,76 @@ test('admin inventory writes require one unique IMEI per new phone', async funct
   assert.equal(saveResponse.status, 200);
   const saved = await saveResponse.json();
   assert.equal(saved.data.products[1].stock.North, 1);
+  assert.equal(saved.data.products[1].registeredBy, 'Store Admin');
+  assert.ok(saved.data.products[1].registeredAt);
+  assert.ok(saved.data.categories.includes('Phones'));
+  assert.ok(saved.data.brands.includes('Apple'));
+
+  const gadgetData = saved.data;
+  gadgetData.categories.push('Audio', 'audio');
+  gadgetData.brands.push('Acme', 'acme');
+  gadgetData.products.push(Object.assign({}, gadgetData.products[0], {
+    id: 'gadget-1',
+    name: 'Acme Speaker',
+    category: 'Audio',
+    imeis: ['333333333333333'],
+    usesImei: true,
+    registeredBranch: 'South',
+    price: 2500,
+    conditionPrices: { 'Brand New': 2500, Secondhand: 2500 },
+    stock: { North: 0, South: 1 },
+    specifications: {
+      brand: 'Acme', model: 'Bluetooth Speaker', variant: '', ram: '',
+      color: 'Black', countryOfOrigin: 'Vietnam', other: ''
+    }
+  }));
+  const gadgetResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: saved.revision, data: gadgetData })
+  });
+  assert.equal(gadgetResponse.status, 200);
+  const gadgetSaved = await gadgetResponse.json();
+  const gadget = gadgetSaved.data.products.find(function (product) { return product.id === 'gadget-1'; });
+  assert.equal(gadget.usesImei, true);
+  assert.equal(gadget.stock.South, 1);
+  assert.equal(gadget.registeredBranch, 'South');
+  assert.equal(gadget.registeredBy, 'Store Admin');
+  assert.equal(gadgetSaved.data.categories.filter(function (value) { return value.toLowerCase() === 'audio'; }).length, 1);
+  assert.equal(gadgetSaved.data.brands.filter(function (value) { return value.toLowerCase() === 'acme'; }).length, 1);
+
+  const nonImeiData = JSON.parse(JSON.stringify(gadgetSaved.data));
+  nonImeiData.products.push(Object.assign({}, gadget, {
+    id: 'gadget-no-imei',
+    name: 'Acme Cable',
+    imeis: [],
+    usesImei: false,
+    stock: { North: 0, South: 0 }
+  }));
+  const nonImeiResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: gadgetSaved.revision, data: nonImeiData })
+  });
+  assert.equal(nonImeiResponse.status, 400);
+  assert.match((await nonImeiResponse.json()).error, /one or two IMEIs/);
+
+  gadget.specifications.color = 'Blue';
+  const updatedResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: gadgetSaved.revision, data: gadgetSaved.data })
+  });
+  assert.equal(updatedResponse.status, 200);
+  const updated = await updatedResponse.json();
+  const updatedGadget = updated.data.products.find(function (product) { return product.id === 'gadget-1'; });
+  assert.equal(updatedGadget.registeredBy, 'Store Admin');
+  assert.equal(updatedGadget.modifiedBy, 'Store Admin');
+  assert.ok(updatedGadget.modifiedAt);
 });

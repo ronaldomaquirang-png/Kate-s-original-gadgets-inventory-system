@@ -65,9 +65,9 @@ function renderAnalytics() {
     const date = new Date(sale.date);
     return '<tr><td>' + date.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }) +
       '</td><td>' + escapeHtml(sale.branch) + '</td><td>' + escapeHtml(sale.productName) +
-      '</td><td>' + escapeHtml(sale.condition || sale.category) +
+      '</td><td>' + escapeHtml(conditionLabel(sale.condition || sale.category)) +
       '</td><td>' + productRegionMarkup(sale.productRegionCode) +
-      '</td><td>' + escapeHtml(sale.imei || '—') + '</td><td>' + money(sale.price) +
+      '</td><td>' + escapeHtml(formatImeis(sale) || '—') + '</td><td>' + money(sale.price) +
       '</td><td>' + money(sale.total) + '</td></tr>';
   }).join('');
   document.getElementById('analytics-sales-empty').hidden = sales.length > 0;

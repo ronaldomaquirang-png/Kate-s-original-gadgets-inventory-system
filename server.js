@@ -3,6 +3,7 @@ const path = require('node:path');
 const http = require('node:http');
 const https = require('node:https');
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const {
   openDatabase,
   getAppState,
@@ -202,6 +203,31 @@ function isEmptyData(data) {
     data.receipts.length === 0;
 }
 
+function productDetailsChanged(previous, next) {
+  const previousDetails = JSON.parse(JSON.stringify(previous));
+  const nextDetails = JSON.parse(JSON.stringify(next));
+  ['stock', 'registeredBy', 'registeredAt', 'modifiedBy', 'modifiedAt'].forEach(function (field) {
+    delete previousDetails[field];
+    delete nextDetails[field];
+  });
+  return !isDeepStrictEqual(previousDetails, nextDetails);
+}
+
+function validateNewProductDetails(product, submittedProduct) {
+  const specifications = product.specifications || {};
+  const submittedCategory = submittedProduct && typeof submittedProduct.category === 'string' ?
+    submittedProduct.category.trim() : '';
+  const hasRequiredDetails = submittedCategory &&
+    specifications.brand && specifications.model && specifications.color &&
+    specifications.countryOfOrigin;
+  if (!hasRequiredDetails) {
+    throw new HttpError(400, 'New products need a category, brand, model, color, and country of origin.');
+  }
+  if (!product.usesImei || product.imeis.length < 1 || product.imeis.length > 2) {
+    throw new HttpError(400, 'New products need one or two unique IMEIs.');
+  }
+}
+
 async function getSharedState(options) {
   const initializationError = await options.stateReady;
   if (initializationError) throw initializationError;
@@ -315,18 +341,45 @@ function handleApi(request, response, url, db, options) {
         const previousProducts = new Map(state.data.products.map(function (product) {
           return [String(product.id), product];
         }));
+        const productRegistrationTime = new Date().toISOString();
         updated.products.forEach(function (product) {
           const previous = previousProducts.get(String(product.id));
+          const previousImeis = previous ?
+            (Array.isArray(previous.imeis) ? previous.imeis : (previous.imei ? [previous.imei] : [])) : [];
           const quantity = Object.keys(product.stock).reduce(function (sum, branch) {
             return sum + Number(product.stock[branch] || 0);
           }, 0);
-          if (!previous && (!product.imei || quantity !== 1)) {
-            throw new HttpError(400, 'A new phone must have one unique IMEI and be assigned to one branch.');
+          if (!previous) {
+            if (!product.usesImei || product.imeis.length < 1 || product.imeis.length > 2 || quantity !== 1 ||
+                !product.registeredBranch || product.stock[product.registeredBranch] !== 1) {
+              throw new HttpError(400, 'A new product must have one or two IMEIs and be assigned to one branch.');
+            }
+            const submittedProduct = body.data.products.find(function (item) {
+              return item && String(item.id || '') === String(product.id);
+            });
+            validateNewProductDetails(product, submittedProduct);
+            product.registeredBy = user.displayName;
+            product.registeredAt = productRegistrationTime;
+            product.modifiedBy = '';
+            product.modifiedAt = '';
+          } else {
+            product.registeredBy = previous.registeredBy || '';
+            product.registeredAt = previous.registeredAt || '';
+            if (previous.registeredBranch && product.registeredBranch !== previous.registeredBranch) {
+              throw new HttpError(400, 'A registered product branch cannot be changed.');
+            }
+            if (productDetailsChanged(previous, product)) {
+              product.modifiedBy = user.displayName;
+              product.modifiedAt = productRegistrationTime;
+            } else {
+              product.modifiedBy = previous.modifiedBy || '';
+              product.modifiedAt = previous.modifiedAt || '';
+            }
           }
-          if (previous && previous.imei && product.imei !== previous.imei) {
-            throw new HttpError(400, 'A registered IMEI cannot be changed.');
+          if (previousImeis.length && JSON.stringify(product.imeis) !== JSON.stringify(previousImeis)) {
+            throw new HttpError(400, 'Registered IMEIs cannot be changed.');
           }
-          if (previous && !previous.imei && product.imei && quantity !== 1) {
+          if (previous && !previousImeis.length && product.imeis.length && quantity !== 1) {
             throw new HttpError(400, 'An IMEI must be assigned to one branch when registering a phone.');
           }
         });
@@ -342,6 +395,17 @@ function handleApi(request, response, url, db, options) {
         } catch (error) {
           throw new HttpError(400, error.message);
         }
+        const productRegistrationTime = new Date().toISOString();
+        const previousProductIds = new Set(state.data.products.map(function (product) {
+          return String(product.id);
+        }));
+        updated.products.forEach(function (product) {
+          if (previousProductIds.has(String(product.id))) return;
+          product.registeredBy = user.displayName;
+          product.registeredAt = productRegistrationTime;
+          product.modifiedBy = '';
+          product.modifiedAt = '';
+        });
       }
       const previousSaleIds = new Set(state.data.sales.map(function (sale) { return String(sale.id); }));
       const serverSaleTime = new Date().toISOString();

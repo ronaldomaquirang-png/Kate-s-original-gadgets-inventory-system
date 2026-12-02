@@ -1,8 +1,12 @@
 const { isDeepStrictEqual } = require('node:util');
 
 const COLLECTIONS = ['events', 'sales', 'transfers', 'receipts'];
-const SPECIFICATION_FIELDS = ['brand', 'model', 'variant', 'ram', 'color'];
+const SPECIFICATION_FIELDS = ['brand', 'model', 'variant', 'ram', 'color', 'countryOfOrigin', 'other'];
 const PRODUCT_CONDITIONS = ['Brand New', 'Secondhand'];
+const LEGACY_SUGGESTED_CATEGORIES = ['iPhone', 'Android Phone', 'iPad', 'Android Tablet', 'Other Gadgets'];
+const LEGACY_SUGGESTED_BRANDS = [
+  'Apple', 'Samsung', 'Xiaomi', 'Oppo', 'Vivo', 'Tecno', 'Infinix', 'Realme', 'Huawei', 'Lenovo'
+];
 const PRODUCT_REGION_CODES = [
   'LL/A', 'ZP/A', 'CH/A', 'J/A', 'KH/A', 'ZA/A', 'B/A', 'ZD/A', 'X/A', 'C/A',
   'VC/A', 'HN/A', 'AE/A', 'AH/A', 'TA/A', 'TU/A', 'MY/A', 'TH/A', 'VN/A', 'E/A',
@@ -16,6 +20,43 @@ function clone(value) {
 
 function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function recordImeis(record) {
+  if (Array.isArray(record.imeis)) return record.imeis.map(function (imei) { return String(imei || '').trim(); });
+  return record.imei ? [String(record.imei).trim()] : [];
+}
+
+function sameImeis(left, right) {
+  return isDeepStrictEqual(recordImeis(left), recordImeis(right));
+}
+
+function usesImei(record) {
+  return typeof record.usesImei === 'boolean' ? record.usesImei : recordImeis(record).length > 0;
+}
+
+function normalizeCatalog(values, defaults, label) {
+  if (values !== undefined && !Array.isArray(values)) throw new Error(label + ' must be a list.');
+  const result = [];
+  const seen = new Set();
+  (defaults.concat(values || [])).forEach(function (value) {
+    if (typeof value !== 'string') throw new Error(label + ' entries must be text.');
+    const item = value.trim();
+    if (!item) return;
+    if (item.length > 80) throw new Error(label + ' entries cannot exceed 80 characters.');
+    const key = item.toLocaleLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(item);
+  });
+  return result;
+}
+
+function removeLegacySuggestions(values, suggestions, label) {
+  const legacyValues = suggestions.map(function (item) { return item.toLocaleLowerCase(); });
+  return normalizeCatalog(values, [], label).filter(function (value) {
+    return !legacyValues.includes(value.toLocaleLowerCase());
+  });
 }
 
 function normalizeData(input) {
@@ -51,13 +92,26 @@ function normalizeData(input) {
     if (!Number.isFinite(price) || price < 0 || !Number.isFinite(reorder) || reorder < 0) {
       throw new Error('Product price and reorder level must be non-negative numbers.');
     }
-    const imei = String(product.imei || '').trim();
-    if (imei && !/^\d{15}$/.test(imei)) throw new Error('Each IMEI must contain exactly 15 digits.');
+    const imeis = Array.isArray(product.imeis) ? product.imeis.slice() :
+      (product.imei ? [product.imei] : []);
+    const normalizedImeis = imeis.map(function (imei) {
+      return String(imei || '').trim();
+    });
+    if (normalizedImeis.length > 2 || normalizedImeis.some(function (imei) { return !/^\d{15}$/.test(imei); })) {
+      throw new Error('A phone must have one or two 15-digit IMEIs.');
+    }
+    if (new Set(normalizedImeis).size !== normalizedImeis.length) {
+      throw new Error('The two IMEIs on a phone must be different.');
+    }
+    const usesImei = typeof product.usesImei === 'boolean' ? product.usesImei : normalizedImeis.length > 0;
+    if ((usesImei && !normalizedImeis.length) || (!usesImei && normalizedImeis.length)) {
+      throw new Error('IMEI devices need one or two IMEIs, and other devices must not have IMEIs.');
+    }
     const stock = {};
     let totalStock = 0;
     branches.forEach(function (branch) {
       const submittedQuantity = Number((product.stock || {})[branch] || 0);
-      if (!imei) {
+      if (!normalizedImeis.length && typeof product.usesImei !== 'boolean') {
         stock[branch] = 0;
         return;
       }
@@ -71,7 +125,8 @@ function normalizeData(input) {
     const specifications = {};
     SPECIFICATION_FIELDS.forEach(function (field) {
       const value = product.specifications && product.specifications[field];
-      specifications[field] = typeof value === 'string' ? value.slice(0, 120) : '';
+      const maxLength = field === 'other' ? 500 : 120;
+      specifications[field] = typeof value === 'string' ? value.slice(0, maxLength) : '';
     });
     const condition = PRODUCT_CONDITIONS.includes(product.condition) ? product.condition : 'Brand New';
     const regionCode = String(product.regionCode || '');
@@ -87,12 +142,20 @@ function normalizeData(input) {
       }
       conditionPrices[conditionName] = value;
     });
-    return {
+    const registeredBranch = String(product.registeredBranch || branches.find(function (branch) {
+      return stock[branch] === 1;
+    }) || '');
+    if (registeredBranch && !branches.includes(registeredBranch)) {
+      throw new Error('Product registration branch is not recognized.');
+    }
+    const normalizedProduct = {
       ...clone(product),
       id: id,
       name: name,
       category: String(product.category || 'Uncategorized').slice(0, 80),
-      imei: imei,
+      imeis: normalizedImeis,
+      usesImei: usesImei,
+      registeredBranch: registeredBranch,
       condition: condition,
       regionCode: regionCode,
       conditionPrices: conditionPrices,
@@ -101,20 +164,51 @@ function normalizeData(input) {
       stock: stock,
       specifications: specifications
     };
+    delete normalizedProduct.imei;
+    return normalizedProduct;
   });
   assertUniqueIds(products, 'products');
   const imeis = new Set();
   products.forEach(function (product) {
-    if (!product.imei) return;
-    if (imeis.has(product.imei)) throw new Error('IMEIs must be unique.');
-    imeis.add(product.imei);
+    product.imeis.forEach(function (imei) {
+      if (imeis.has(imei)) throw new Error('IMEIs must be unique.');
+      imeis.add(imei);
+    });
   });
 
-  const result = { branches: branches, branchAddresses: branchAddresses, products: products };
+  const categories = removeLegacySuggestions(input.categories, LEGACY_SUGGESTED_CATEGORIES, 'Categories');
+  const brands = removeLegacySuggestions(input.brands, LEGACY_SUGGESTED_BRANDS, 'Brands');
+  products.forEach(function (product) {
+    categories.push(product.category);
+    brands.push(product.specifications.brand);
+  });
+  const result = {
+    branches: branches,
+    branchAddresses: branchAddresses,
+    categories: normalizeCatalog(categories, [], 'Categories'),
+    brands: normalizeCatalog(brands, [], 'Brands'),
+    products: products
+  };
   COLLECTIONS.forEach(function (name) {
     result[name] = normalizeArray(input[name], name).map(function (item) {
       if (!isRecord(item)) throw new Error('Invalid record in ' + name + '.');
-      return clone(item);
+      const normalizedItem = clone(item);
+      if (['sales', 'transfers', 'receipts'].includes(name)) {
+        const relatedProduct = products.find(function (product) {
+          return String(product.id) === String(item.productId);
+        });
+        const recordImeis = Array.isArray(item.imeis) ? item.imeis.slice() :
+          (item.imei ? [item.imei] : []);
+        normalizedItem.imeis = recordImeis.map(function (imei) { return String(imei || '').trim(); });
+        if ((normalizedItem.imeis.length === 0 && (!relatedProduct || relatedProduct.usesImei)) ||
+            normalizedItem.imeis.length > 2 ||
+            normalizedItem.imeis.some(function (imei) { return !/^\d{15}$/.test(imei); }) ||
+            new Set(normalizedItem.imeis).size !== normalizedItem.imeis.length) {
+          throw new Error('Sale, transfer, and restock records must have one or two different 15-digit IMEIs.');
+        }
+        delete normalizedItem.imei;
+      }
+      return normalizedItem;
     });
   });
   return result;
@@ -197,6 +291,10 @@ function mergeStaffData(currentData, submitted, user) {
   if (!isRecord(submitted) || !isDeepStrictEqual(submitted.branches, currentData.branches)) {
     throw new Error('Staff cannot add, remove, or rename branches.');
   }
+  if (!isDeepStrictEqual(submitted.categories, currentData.categories) ||
+      !isDeepStrictEqual(submitted.brands, currentData.brands)) {
+    throw new Error('Staff cannot change the shared product categories or brands.');
+  }
   if (!isDeepStrictEqual(submitted.branchAddresses, { [branch]: currentData.branchAddresses[branch] || '' })) {
     throw new Error('Staff cannot edit branch addresses.');
   }
@@ -250,18 +348,28 @@ function mergeStaffData(currentData, submitted, user) {
   newReceipts.forEach(function (receipt) {
     const template = oldProductById.get(String(receipt.templateProductId));
     const receivedProduct = newProductById.get(String(receipt.productId));
-    if (Number(receipt.quantity) !== 1 || !/^\d{15}$/.test(String(receipt.imei || '')) ||
-        !template || !receivedProduct || receipt.productName !== template.name ||
-        receivedProduct.imei !== receipt.imei) {
-      throw new Error('Restock details do not match a valid phone and IMEI.');
+    const imeis = recordImeis(receipt);
+    if (Number(receipt.quantity) !== 1 || !template ||
+        (usesImei(template) ? imeis.length < 1 || imeis.length > 2 : imeis.length !== 0) ||
+        imeis.some(function (imei) { return !/^\d{15}$/.test(imei); }) ||
+        !receivedProduct || receipt.productName !== template.name ||
+        !sameImeis(receivedProduct, receipt) || usesImei(receivedProduct) !== usesImei(template)) {
+      throw new Error('Restock details do not match a valid product and identifier.');
     }
     validateActor(receipt, 'receivedBy', user);
     validateDate(receipt.date, 'Restock');
     const expectedProduct = clone(template);
     expectedProduct.id = receivedProduct.id;
-    expectedProduct.imei = receipt.imei;
+    expectedProduct.imeis = imeis;
+    expectedProduct.registeredBranch = branch;
+    delete expectedProduct.imei;
     expectedProduct.stock = { [branch]: 1 };
-    if (!isDeepStrictEqual(receivedProduct, expectedProduct)) {
+    const comparableProduct = clone(receivedProduct);
+    ['usesImei', 'registeredBy', 'registeredAt', 'modifiedBy', 'modifiedAt'].forEach(function (field) {
+      delete expectedProduct[field];
+      delete comparableProduct[field];
+    });
+    if (!isDeepStrictEqual(comparableProduct, expectedProduct)) {
       throw new Error('Restocked phone details must match the selected product.');
     }
   });
@@ -317,9 +425,11 @@ function mergeStaffData(currentData, submitted, user) {
     const price = Number(sale.price);
     const total = Number(sale.total);
     const condition = String(sale.condition || 'Brand New');
-    if (Number(sale.quantity) !== 1 || !product || sale.imei !== product.imei ||
+    const imeis = recordImeis(sale);
+    if (Number(sale.quantity) !== 1 || !product ||
+        (usesImei(product) ? !imeis.length : imeis.length > 0) || !sameImeis(sale, product) ||
         !PRODUCT_CONDITIONS.includes(condition)) {
-      throw new Error('Sale must identify one available phone by its registered IMEI.');
+      throw new Error('Sale must identify one available product.');
     }
     const conditionPrice = Number((product.conditionPrices || {})[condition] ?? product.price);
     const submittedRegionCode = String(sale.productRegionCode || '');
@@ -337,10 +447,12 @@ function mergeStaffData(currentData, submitted, user) {
 
   newTransfers.forEach(function (transfer) {
     const product = oldProductById.get(String(transfer.productId));
-    if (Number(transfer.quantity) !== 1 || !product || transfer.imei !== product.imei ||
+    if (Number(transfer.quantity) !== 1 || !product ||
+        (usesImei(product) ? !recordImeis(product).length : recordImeis(product).length > 0) ||
+        !sameImeis(transfer, product) ||
         !currentData.branches.includes(transfer.fromBranch) ||
         !currentData.branches.includes(transfer.toBranch) || transfer.fromBranch === transfer.toBranch) {
-      throw new Error('Transfer must identify one phone by IMEI and valid branches.');
+      throw new Error('Transfer must identify one product and use valid branches.');
     }
     if (transfer.kind === 'direct' && transfer.status === 'outgoing' && transfer.fromBranch === branch) {
       if (transfer.requestedBy || transfer.receivedBy || transfer.receivedAt) {
@@ -362,9 +474,9 @@ function mergeStaffData(currentData, submitted, user) {
   });
   transferUpdates.forEach(function (update) {
     const transfer = update.transfer;
-    if (Number(transfer.quantity) !== 1) throw new Error('A transfer must identify one phone by IMEI.');
+    if (Number(transfer.quantity) !== 1) throw new Error('A transfer must identify one product.');
     const product = oldProductById.get(String(transfer.productId));
-    if (!product || transfer.imei !== product.imei) throw new Error('Transfer IMEI does not match the selected phone.');
+    if (!product || !sameImeis(transfer, product)) throw new Error('Transfer identifier does not match the selected product.');
     addDelta(deltas, transfer.productId, update.action === 'dispatch' ? -1 : 1);
   });
 

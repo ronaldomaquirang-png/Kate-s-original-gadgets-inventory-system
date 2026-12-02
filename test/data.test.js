@@ -10,12 +10,15 @@ function fixture() {
       id: 'product-1',
       name: 'Phone',
       category: 'Phones',
-      imei: '111111111111111',
+      imeis: ['111111111111111', '111111111111112'],
       price: 100,
       condition: 'Brand New',
       conditionPrices: { 'Brand New': 100, Secondhand: 60 },
       reorder: 0,
-      specifications: { brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black' },
+      specifications: {
+        brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black',
+        countryOfOrigin: 'China'
+      },
       stock: { North: 1, South: 0 }
     }],
     events: [],
@@ -40,8 +43,15 @@ test('product region codes are retained and validated', function () {
 
 test('legacy quantity-only inventory is cleared and IMEIs must be unique', function () {
   const input = fixture();
-  delete input.products[0].imei;
+  delete input.products[0].imeis;
   assert.deepEqual(normalizeData(input).products[0].stock, { North: 0, South: 0 });
+
+  const legacySingleImei = fixture();
+  legacySingleImei.products[0].imei = legacySingleImei.products[0].imeis[0];
+  delete legacySingleImei.products[0].imeis;
+  const migratedSingleImei = normalizeData(legacySingleImei).products[0];
+  assert.deepEqual(migratedSingleImei.imeis, ['111111111111111']);
+  assert.deepEqual(migratedSingleImei.stock, { North: 1, South: 0 });
 
   const duplicate = fixture();
   duplicate.products.push(Object.assign({}, duplicate.products[0], {
@@ -51,6 +61,52 @@ test('legacy quantity-only inventory is cleared and IMEIs must be unique', funct
   assert.throws(function () { normalizeData(duplicate); }, /IMEIs must be unique/);
 });
 
+test('custom catalog entries and legacy non-IMEI devices are retained', function () {
+  const input = fixture();
+  input.categories = ['Audio', 'audio'];
+  input.brands = ['Acme Audio', 'acme audio'];
+  input.products.push({
+    id: 'gadget-1',
+    name: 'Acme Speaker',
+    category: 'Audio',
+    imeis: [],
+    usesImei: false,
+    registeredBranch: 'South',
+    price: 2500,
+    condition: 'Brand New',
+    conditionPrices: { 'Brand New': 2500, Secondhand: 1200 },
+    stock: { North: 0, South: 1 },
+    specifications: {
+      brand: 'Acme Audio',
+      model: 'Portable Speaker',
+      variant: '',
+      ram: '',
+      color: 'Black',
+      countryOfOrigin: 'Vietnam',
+      other: 'Bluetooth'
+    }
+  });
+
+  const normalized = normalizeData(input);
+  assert.equal(normalized.products[1].stock.South, 1);
+  assert.equal(normalized.products[1].usesImei, false);
+  assert.equal(normalized.categories.filter(function (value) { return value.toLowerCase() === 'audio'; }).length, 1);
+  assert.equal(normalized.brands.filter(function (value) { return value.toLowerCase() === 'acme audio'; }).length, 1);
+});
+
+test('catalogs remove old preset suggestions and retain user-entered values', function () {
+  const input = fixture();
+  input.categories = ['iPhone', 'Android Phone', 'Audio'];
+  input.brands = ['Apple', 'Samsung', 'Acme'];
+  const normalized = normalizeData(input);
+  assert.ok(normalized.categories.includes('Phones'));
+  assert.ok(normalized.categories.includes('Audio'));
+  assert.ok(!normalized.categories.includes('Android Phone'));
+  assert.ok(normalized.brands.includes('Apple'));
+  assert.ok(normalized.brands.includes('Acme'));
+  assert.ok(!normalized.brands.includes('Samsung'));
+});
+
 function validSale() {
   return {
     id: 'sale-1',
@@ -58,7 +114,7 @@ function validSale() {
     productName: 'Phone',
     category: 'Phones',
     condition: 'Brand New',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     soldBy: 'Alex Staff',
     quantity: 1,
     price: 100,
@@ -82,10 +138,33 @@ test('staff sale consumes the exact IMEI at their assigned branch', function () 
     date: '2025-01-01T10:00:00.000Z'
   });
 
+  test('staff can sell an available product that does not use IMEI', function () {
+    const current = fixture();
+    current.products[0].usesImei = false;
+    current.products[0].imeis = [];
+    const submitted = projectDataForUser(current, staff);
+    const sale = validSale();
+    sale.imeis = [];
+    submitted.sales.unshift(sale);
+    submitted.products[0].stock.North = 0;
+    submitted.events.unshift({
+      id: 'event-1',
+      type: 'sale',
+      title: 'Sale recorded',
+      detail: 'Phone',
+      branch: 'North',
+      date: '2025-01-01T10:00:00.000Z'
+    });
+
+    const merged = mergeStaffData(current, submitted, staff);
+    assert.equal(merged.products[0].stock.North, 0);
+    assert.deepEqual(merged.sales[0].imeis, []);
+  });
+
   const merged = mergeStaffData(current, submitted, staff);
   assert.equal(merged.products[0].stock.North, 0);
   assert.equal(merged.products[0].stock.South, 0);
-  assert.equal(merged.sales[0].imei, '111111111111111');
+  assert.deepEqual(merged.sales[0].imeis, ['111111111111111', '111111111111112']);
 });
 
 test('staff cannot change another branch stock or impersonate a seller', function () {
@@ -138,7 +217,7 @@ test('staff can request another branch phone by IMEI without changing stock', fu
     status: 'pending',
     productId: 'product-1',
     productName: 'Phone',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     fromBranch: 'South',
     toBranch: 'North',
     quantity: 1,
@@ -170,7 +249,8 @@ test('supplier restocks add one new phone with a unique IMEI', function () {
   const template = submitted.products[0];
   const phone = Object.assign({}, JSON.parse(JSON.stringify(template)), {
     id: 'product-2',
-    imei: '222222222222222',
+    imeis: ['222222222222222', '222222222222223'],
+    registeredBranch: 'North',
     stock: { North: 1 }
   });
   submitted.products.push(phone);
@@ -179,7 +259,7 @@ test('supplier restocks add one new phone with a unique IMEI', function () {
     productId: 'product-2',
     templateProductId: 'product-1',
     productName: 'Phone',
-    imei: '222222222222222',
+    imeis: ['222222222222222', '222222222222223'],
     branch: 'North',
     quantity: 1,
     supplier: 'Supplier',
@@ -191,7 +271,37 @@ test('supplier restocks add one new phone with a unique IMEI', function () {
   const merged = mergeStaffData(current, submitted, staff);
   assert.equal(merged.products.length, 2);
   assert.equal(merged.products[1].stock.North, 1);
-  assert.equal(merged.receipts[0].imei, '222222222222222');
+  assert.deepEqual(merged.receipts[0].imeis, ['222222222222222', '222222222222223']);
+});
+
+test('staff can restock a product that does not use IMEI', function () {
+  const current = fixture();
+  current.products[0].usesImei = false;
+  current.products[0].imeis = [];
+  const submitted = projectDataForUser(current, staff);
+  const phone = Object.assign({}, JSON.parse(JSON.stringify(submitted.products[0])), {
+    id: 'product-2',
+    registeredBranch: 'North',
+    stock: { North: 1 }
+  });
+  submitted.products.push(phone);
+  submitted.receipts.unshift({
+    id: 'receipt-1',
+    productId: 'product-2',
+    templateProductId: 'product-1',
+    productName: 'Phone',
+    imeis: [],
+    branch: 'North',
+    quantity: 1,
+    supplier: 'Supplier',
+    receivedBy: 'Alex Staff',
+    note: '',
+    date: '2025-01-01T10:00:00.000Z'
+  });
+
+  const merged = mergeStaffData(current, submitted, staff);
+  assert.equal(merged.products[1].stock.North, 1);
+  assert.deepEqual(merged.receipts[0].imeis, []);
 });
 
 test('source branch dispatch and destination receipt move the same IMEI', function () {
@@ -204,7 +314,7 @@ test('source branch dispatch and destination receipt move the same IMEI', functi
     status: 'pending',
     productId: 'product-1',
     productName: 'Phone',
-    imei: '111111111111111',
+    imeis: ['111111111111111', '111111111111112'],
     fromBranch: 'South',
     toBranch: 'North',
     quantity: 1,
@@ -251,5 +361,60 @@ test('source branch dispatch and destination receipt move the same IMEI', functi
   const completed = mergeStaffData(outgoing, receipt, staff);
   assert.equal(completed.products[0].stock.North, 1);
   assert.equal(completed.products[0].stock.South, 0);
-  assert.equal(completed.transfers[0].imei, '111111111111111');
+  assert.deepEqual(completed.transfers[0].imeis, ['111111111111111', '111111111111112']);
+});
+
+test('staff can transfer a non-IMEI gadget between branches', function () {
+  const current = fixture();
+  current.products[0].usesImei = false;
+  current.products[0].imeis = [];
+  current.products[0].stock = { North: 1, South: 0 };
+  const date = '2025-01-01T10:00:00.000Z';
+  const dispatch = projectDataForUser(current, staff);
+  dispatch.products[0].stock.North = 0;
+  dispatch.transfers.unshift({
+    id: 'transfer-1',
+    kind: 'direct',
+    status: 'outgoing',
+    productId: 'product-1',
+    productName: 'Phone',
+    imeis: [],
+    fromBranch: 'North',
+    toBranch: 'South',
+    quantity: 1,
+    note: '',
+    requestedBy: '',
+    transferredBy: 'Alex Staff',
+    receivedBy: '',
+    requestedAt: date,
+    dispatchedAt: date,
+    receivedAt: ''
+  });
+  dispatch.events.unshift({
+    id: 'dispatch-event',
+    type: 'transfer',
+    title: 'Product dispatched',
+    detail: 'Phone',
+    branch: 'North',
+    date: date
+  });
+  const outgoing = mergeStaffData(current, dispatch, staff);
+
+  const destinationStaff = { id: 'staff-2', displayName: 'Sam Staff', role: 'staff', branch: 'South' };
+  const receipt = projectDataForUser(outgoing, destinationStaff);
+  receipt.transfers[0].status = 'received';
+  receipt.transfers[0].receivedBy = 'Sam Staff';
+  receipt.transfers[0].receivedAt = date;
+  receipt.products[0].stock.South = 1;
+  receipt.events.unshift({
+    id: 'receive-event',
+    type: 'transfer',
+    title: 'Product received',
+    detail: 'Phone',
+    branch: 'South',
+    date: date
+  });
+  const completed = mergeStaffData(outgoing, receipt, destinationStaff);
+  assert.equal(completed.products[0].stock.South, 1);
+  assert.deepEqual(completed.transfers[0].imeis, []);
 });

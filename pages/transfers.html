@@ -40,7 +40,7 @@
               <div>
                 <p class="eyebrow">MOVE STOCK BETWEEN LOCATIONS</p>
                 <h1>Stock transfers</h1>
-                <p class="muted">Transfer individual phones between your branches by IMEI.</p>
+                <p class="muted">Transfer individual products between your branches by IMEI or item ID.</p>
                 <a class="inline-link" href="#transfer-status">View requests and transfer status ↓</a>
               </div>
             </div>
@@ -88,7 +88,7 @@
               </div>
               <div class="table-scroll">
                 <table id="pending-transfers-table">
-                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEI</th><th>REQUESTED BY</th><th>REQUESTED</th><th>ACTION</th></tr></thead>
+                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEIS</th><th>REQUESTED BY</th><th>REQUESTED</th><th>ACTION</th></tr></thead>
                   <tbody id="pending-transfers-body"></tbody>
                 </table>
               </div>
@@ -100,7 +100,7 @@
               </div>
               <div class="table-scroll">
                 <table id="outgoing-transfers-table">
-                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEI</th><th>TRANSFERRED BY</th><th>SENT</th><th>ACTION</th></tr></thead>
+                  <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEIS</th><th>TRANSFERRED BY</th><th>SENT</th><th>ACTION</th></tr></thead>
                   <tbody id="outgoing-transfers-body"></tbody>
                 </table>
               </div>
@@ -112,7 +112,11 @@
                 <p class="muted form-intro">Record stock received directly at <span class="current-branch">your actual location</span>.</p>
                 <form id="restock-form">
                   <label>Product<select id="restock-product" required=""></select></label>
-                  <label>IMEI<input id="restock-imei" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" required="" placeholder="15-digit IMEI"></label>
+                  <label class="checkbox-field"><span><input id="restock-uses-imei" type="checkbox" disabled=""> This product uses IMEI identification</span></label>
+                  <div id="restock-imei-fields" hidden="">
+                    <label>IMEI 1<input id="restock-imei-1" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" placeholder="15-digit IMEI"></label>
+                    <label>IMEI 2 <span class="optional">(optional)</span><input id="restock-imei-2" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" placeholder="15-digit IMEI"></label>
+                  </div>
                   <label>Supplier<input id="restock-supplier" required="" maxlength="100" placeholder="Supplier or source"></label>
                   <label>Received by<input id="restock-by" required="" maxlength="80" placeholder="Staff member name"></label>
                   <label>Note <span class="optional">(optional)</span><input id="restock-note" maxlength="120" placeholder="Invoice or delivery note"></label>
@@ -124,7 +128,7 @@
                 <div class="panel-heading"><div><h2>Completed transfers</h2><p class="muted">Received at either branch.</p></div></div>
                 <div class="table-scroll">
                   <table id="completed-transfers-table">
-                    <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEI</th><th>RECEIVED BY</th><th>RECEIVED</th></tr></thead>
+                    <thead><tr><th>FROM</th><th>TO</th><th>PRODUCT</th><th>IMEIS</th><th>RECEIVED BY</th><th>RECEIVED</th></tr></thead>
                     <tbody id="completed-transfers-body"></tbody>
                   </table>
                 </div>
@@ -135,7 +139,7 @@
               <div class="panel-heading"><div><h2>Supplier restock history</h2><p class="muted">Receipts recorded for this branch.</p></div></div>
               <div class="table-scroll">
                 <table id="restock-table">
-                  <thead><tr><th>DATE</th><th>PRODUCT</th><th>IMEI</th><th>SUPPLIER</th><th>RECEIVED BY</th><th>NOTE</th></tr></thead>
+                  <thead><tr><th>DATE</th><th>PRODUCT</th><th>IMEI / ITEM</th><th>SUPPLIER</th><th>RECEIVED BY</th><th>NOTE</th></tr></thead>
                   <tbody id="restock-body"></tbody>
                 </table>
               </div>
@@ -168,8 +172,8 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js?v=imei-inventory"></script>
-    <script src="../assets/js/transfers.js?v=imei-inventory"></script>
-    <script src="../assets/js/transfer-tracking.js?v=imei-inventory"></script>
+    <script src="../assets/js/common.js?v=unified-products"></script>
+    <script src="../assets/js/transfers.js?v=unified-products"></script>
+    <script src="../assets/js/transfer-tracking.js?v=unified-products"></script>
   </body>
 </html>

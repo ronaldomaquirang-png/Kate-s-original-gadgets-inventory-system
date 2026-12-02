@@ -40,7 +40,7 @@
               <div>
                 <p class="eyebrow">CHECKOUT ENTRY</p>
                 <h1>Record a sale</h1>
-                <p class="muted">Record a sale and reduce stock at <span class="current-branch">your actual location</span>.</p>
+                <p class="muted">Record a sale and update stock at <span class="current-branch">your actual location</span>.</p>
               </div>
             </div>
             <div class="form-layout">
@@ -51,8 +51,8 @@
                   <label>Branch<select id="sale-branch" required=""></select></label>
                   <label>Sold by<input id="sale-sold-by" required="" maxlength="80" placeholder="Staff member name"></label>
                   <label>Product category<input id="sale-category" type="text" readonly="" placeholder="Select a product" aria-label="Product category, selected automatically"></label>
-                  <label>Product and IMEI<select id="sale-product" required=""></select></label>
-                  <label>IMEI<input id="sale-imei" type="text" readonly="" required="" placeholder="Select an available phone" aria-label="IMEI of selected phone"></label>
+                  <label>Product and identifiers<select id="sale-product" required=""></select></label>
+                  <label>IMEI(s) / tracking<input id="sale-imei" type="text" readonly="" required="" placeholder="Select an available product" aria-label="Identifiers of selected product"></label>
                   <label>Product condition<input id="sale-condition" type="text" readonly="" placeholder="Select a product" aria-label="Product condition, selected automatically"></label>
                   <label>Region / market<span id="sale-region" class="region-preview" aria-label="Product region, selected automatically"></span></label>
                   <label>Unit price<input id="sale-price" type="number" min="0" step="0.01" readonly="" required="" placeholder="0.00" aria-label="Product unit price"></label>
@@ -91,7 +91,7 @@
                       <th>CATEGORY</th>
                       <th>REGION</th>
                       <th>SOLD BY</th>
-                      <th>IMEI</th>
+                      <th>IMEIS</th>
                       <th>UNIT PRICE</th>
                       <th>TOTAL</th>
                     </tr>
@@ -130,7 +130,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js?v=imei-inventory"></script>
-    <script src="../assets/js/sales.js?v=imei-inventory"></script>
+    <script src="../assets/js/common.js?v=unified-products"></script>
+    <script src="../assets/js/sales.js?v=unified-products"></script>
   </body>
 </html>

@@ -1,6 +1,10 @@
 // Shared storage and branch helpers used by each page.
 const STORAGE_KEY = 'katesGadgetsInventory';
 const OLD_STORAGE_KEY = 'katesGadgetsInventoryDemo';
+const LEGACY_SUGGESTED_CATEGORIES = ['iPhone', 'Android Phone', 'iPad', 'Android Tablet', 'Other Gadgets'];
+const LEGACY_SUGGESTED_BRANDS = [
+  'Apple', 'Samsung', 'Xiaomi', 'Oppo', 'Vivo', 'Tecno', 'Infinix', 'Realme', 'Huawei', 'Lenovo'
+];
 const appBootstrap = window.__APP_BOOTSTRAP__ || null;
 const serverMode = Boolean(appBootstrap);
 let data = appBootstrap ? appBootstrap.data : loadData();
@@ -98,10 +102,16 @@ function loadData() {
       });
       saved.products.forEach(function (product) {
         if (!product.stock || typeof product.stock !== 'object') product.stock = {};
-        if (typeof product.imei !== 'string') {
-          product.imei = '';
+        product.imeis = recordImeis(product);
+        delete product.imei;
+        const hasTrackingChoice = typeof product.usesImei === 'boolean';
+        product.usesImei = hasTrackingChoice ? product.usesImei : product.imeis.length > 0;
+        if (product.imeis.length === 0 && !hasTrackingChoice) {
           Object.keys(product.stock).forEach(function (branch) { product.stock[branch] = 0; });
         }
+        product.registeredBranch = product.registeredBranch || Object.keys(product.stock).find(function (branch) {
+          return Number(product.stock[branch]) === 1;
+        }) || '';
         savedBranches.forEach(function (branch) {
           if (typeof product.stock[branch] !== 'number') product.stock[branch] = 0;
         });
@@ -116,11 +126,21 @@ function loadData() {
         const savedSpecifications = product.specifications && typeof product.specifications === 'object' &&
           !Array.isArray(product.specifications) ? product.specifications : {};
         product.specifications = {};
-        ['brand', 'model', 'variant', 'ram', 'color'].forEach(function (field) {
+        ['brand', 'model', 'variant', 'ram', 'color', 'countryOfOrigin', 'other'].forEach(function (field) {
           product.specifications[field] = typeof savedSpecifications[field] === 'string' ?
             savedSpecifications[field] : '';
         });
+        if (!product.registeredBy) product.registeredBy = '';
+        if (!product.registeredAt) product.registeredAt = '';
+        if (!product.modifiedBy) product.modifiedBy = '';
+        if (!product.modifiedAt) product.modifiedAt = '';
         delete product.sku;
+      });
+      if (!Array.isArray(saved.transfers)) saved.transfers = [];
+      if (!Array.isArray(saved.receipts)) saved.receipts = [];
+      saved.sales.concat(saved.transfers, saved.receipts).forEach(function (record) {
+        record.imeis = recordImeis(record);
+        delete record.imei;
       });
       saved.sales.forEach(function (sale) {
         const product = saved.products.find(function (item) { return item.id === sale.productId; });
@@ -128,16 +148,30 @@ function loadData() {
         if (!sale.condition) sale.condition = product ? (product.condition || 'Brand New') : 'Brand New';
         delete sale.sku;
       });
-      if (!Array.isArray(saved.transfers)) saved.transfers = [];
-      if (!Array.isArray(saved.receipts)) saved.receipts = [];
       saved.branches = savedBranches;
       saved.branchAddresses = branchAddresses;
+      saved.categories = removeLegacySuggestions(saved.categories, LEGACY_SUGGESTED_CATEGORIES);
+      saved.brands = removeLegacySuggestions(saved.brands, LEGACY_SUGGESTED_BRANDS);
+      saved.products.forEach(function (product) {
+        saved.categories = addCatalogValue(saved.categories, product.category);
+        saved.brands = addCatalogValue(saved.brands, product.specifications.brand);
+      });
       return saved;
     }
   } catch (error) {
     console.warn('Saved records could not be read.', error);
   }
-  return { branches: [], branchAddresses: {}, products: [], events: [], sales: [], transfers: [], receipts: [] };
+  return {
+    branches: [],
+    branchAddresses: {},
+    categories: [],
+    brands: [],
+    products: [],
+    events: [],
+    sales: [],
+    transfers: [],
+    receipts: []
+  };
 }
 
 function getAccessibleBranches() {
@@ -222,6 +256,10 @@ function money(amount) {
   return '₱' + Number(amount || 0).toFixed(2);
 }
 
+function conditionLabel(condition) {
+  return condition === 'Secondhand' ? 'Pre-Owned' : (condition || 'Brand New');
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, function (character) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
@@ -230,6 +268,34 @@ function escapeHtml(value) {
 
 function currentQuantity(product, branchName) {
   return Number((product.stock || {})[branchName || currentBranch] || 0);
+}
+
+function recordImeis(record) {
+  if (Array.isArray(record.imeis)) return record.imeis.filter(function (imei) {
+    return typeof imei === 'string' && imei.trim();
+  }).map(function (imei) { return imei.trim(); });
+  return typeof record.imei === 'string' && record.imei.trim() ? [record.imei.trim()] : [];
+}
+
+function formatImeis(record) {
+  return recordImeis(record).join(', ');
+}
+
+function productIdentifierText(record) {
+  const imeis = formatImeis(record);
+  if (imeis) return 'IMEI(s) ' + imeis;
+  const id = record.id || record.productId || '';
+  return id ? 'Item ' + String(id).slice(-8) : 'No IMEI required';
+}
+
+function imeisAreValid(imeis) {
+  return Array.isArray(imeis) && imeis.length >= 1 && imeis.length <= 2 &&
+    imeis.every(function (imei) { return /^\d{15}$/.test(imei); }) &&
+    new Set(imeis).size === imeis.length;
+}
+
+function sameImeis(left, right) {
+  return JSON.stringify(recordImeis(left)) === JSON.stringify(recordImeis(right));
 }
 
 function addEvent(type, title, detail, branchName) {
@@ -244,14 +310,52 @@ function addEvent(type, title, detail, branchName) {
 }
 
 function getCategories() {
-  const categories = [];
+  const categories = normalizeCatalog(data.categories, []);
   data.products.forEach(function (product) {
-    if (product.category && !categories.includes(product.category)) categories.push(product.category);
+    addCatalogValue(categories, product.category || '');
   });
   data.sales.forEach(function (sale) {
-    if (sale.category && !categories.includes(sale.category)) categories.push(sale.category);
+    addCatalogValue(categories, sale.category || '');
   });
   return categories.sort(function (a, b) { return a.localeCompare(b); });
+}
+
+function getBrands() {
+  const brands = normalizeCatalog(data.brands, []);
+  data.products.forEach(function (product) {
+    const brand = product.specifications && product.specifications.brand;
+    if (brand) addCatalogValue(brands, brand);
+  });
+  return brands.sort(function (a, b) { return a.localeCompare(b); });
+}
+
+function normalizeCatalog(values, defaults) {
+  const items = [];
+  (defaults || []).concat(Array.isArray(values) ? values : []).forEach(function (value) {
+    if (typeof value !== 'string') return;
+    const item = value.trim();
+    if (!item || item.length > 80 || items.some(function (current) {
+      return current.toLocaleLowerCase() === item.toLocaleLowerCase();
+    })) return;
+    items.push(item);
+  });
+  return items;
+}
+
+function removeLegacySuggestions(values, suggestions) {
+  const legacyValues = suggestions.map(function (item) { return item.toLocaleLowerCase(); });
+  return normalizeCatalog(values, []).filter(function (value) {
+    return !legacyValues.includes(value.toLocaleLowerCase());
+  });
+}
+
+function addCatalogValue(values, value) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) return values;
+  const item = value.trim();
+  if (!values.some(function (current) {
+    return current.toLocaleLowerCase() === item.toLocaleLowerCase();
+  })) values.push(item);
+  return values;
 }
 
 function dateKey(date) {
