@@ -53,10 +53,9 @@ Inventory state is currently stored in one Firestore document and writes are rej
 This repository includes a Railway deployment configuration. Railway's Free Trial currently provides a one-time $5 usage credit for 30 days and supports a persistent volume up to 500 MB. The free tier after the trial has $1/month in usage credits and services sleep after 5–10 minutes without traffic; Railway-managed PostgreSQL requires its paid Hobby plan. Review the current [Railway pricing](https://railway.com/pricing) before deploying.
 
 1. Create a Railway project from this GitHub repository. Once connected, Railway can automatically deploy commits pushed to the selected branch.
-2. Add a volume to the app service and mount it at `/app/data`. Set `DATABASE_PATH` to `/app/data/inventory.sqlite` so SQLite profiles and sessions survive redeployments.
+2. Add a volume to the app service and mount it at `/app/data`. The server's default SQLite path is `/app/data/inventory.sqlite`, so profiles and sessions survive redeployments without a `DATABASE_PATH` variable.
 3. Add these service variables:
    - `NODE_ENV` = `production`
-   - `DATABASE_PATH` = `/app/data/inventory.sqlite`
    - `FIREBASE_PROJECT_ID` = `kate-999ff` (or your Firebase project ID)
    - `FIREBASE_SERVICE_ACCOUNT` = the service-account JSON from your Firebase project
 4. Create a Firebase service account with only the permissions the app needs: Firebase Authentication user management and Firestore read/write. Store its JSON only as a Railway secret variable; never commit it or share it in chat. The server uses this variable in hosted environments and continues to use Application Default Credentials locally.
