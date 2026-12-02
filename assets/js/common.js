@@ -14,9 +14,60 @@ let currentUser = appBootstrap ? appBootstrap.user : {
   branch: null
 };
 let dataRevision = appBootstrap ? appBootstrap.revision : 0;
-let currentBranch = currentUser.role === 'staff' ? currentUser.branch :
+let currentBranch = isBranchScopedRole(currentUser.role) ? currentUser.branch :
   (localStorage.getItem('katesGadgetsCurrentBranch') || branches[0] || '');
 if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+
+function isBranchScopedRole(role) {
+  return role === 'staff' || role === 'branch_manager';
+}
+
+const PRODUCT_REGIONS = [
+  { code: 'LL/A', region: 'United States' },
+  { code: 'ZP/A', region: 'Hong Kong / Macau (older assignments)' },
+  { code: 'CH/A', region: 'Mainland China' },
+  { code: 'J/A', region: 'Japan' },
+  { code: 'KH/A', region: 'South Korea' },
+  { code: 'ZA/A', region: 'Singapore (older assignments; varies by generation)' },
+  { code: 'B/A', region: 'United Kingdom / Ireland' },
+  { code: 'ZD/A', region: 'Germany and several European markets' },
+  { code: 'X/A', region: 'Australia / New Zealand' },
+  { code: 'C/A', region: 'Canada (older assignments)' },
+  { code: 'VC/A', region: 'Canada (newer reported assignment)' },
+  { code: 'HN/A', region: 'India' },
+  { code: 'AE/A', region: 'United Arab Emirates / Middle East (older assignments)' },
+  { code: 'AH/A', region: 'UAE / Saudi Arabia and Gulf markets' },
+  { code: 'TA/A', region: 'Taiwan' },
+  { code: 'TU/A', region: 'Turkey' },
+  { code: 'MY/A', region: 'Malaysia' },
+  { code: 'TH/A', region: 'Thailand' },
+  { code: 'VN/A', region: 'Vietnam' },
+  { code: 'E/A', region: 'Mexico' },
+  { code: 'LZ/A', region: 'Chile / Paraguay / Uruguay' },
+  { code: 'BR/A', region: 'Brazil' },
+  { code: 'FN/A', region: 'France' },
+  { code: 'FB/A', region: 'France / Luxembourg (older assignments)' },
+  { code: 'T/A', region: 'Italy' },
+  { code: 'Y/A', region: 'Spain' },
+  { code: 'QL/A', region: 'Italy / Spain / Portugal (reported assignments)' },
+  { code: 'DN/A', region: 'Germany / selected European markets' },
+  { code: 'FD/A', region: 'Switzerland / Liechtenstein / Austria' },
+  { code: 'NF/A', region: 'Belgium / France / Luxembourg' },
+  { code: 'RU/A', region: 'Russia' },
+  { code: 'QN/A', region: 'United Kingdom (newer reported assignment)' }
+];
+
+function productRegionForCode(code) {
+  return PRODUCT_REGIONS.find(function (item) { return item.code === code; }) || null;
+}
+
+function productRegionMarkup(code) {
+  const region = productRegionForCode(code);
+  if (!region) return '—';
+  return '<span class="region-display" title="' + escapeHtml(region.region) + '">' +
+    '<span>' + escapeHtml(region.code) + '</span><span class="region-name">' +
+    escapeHtml(region.region) + '</span></span>';
+}
 
 function loadData() {
   try {
@@ -50,6 +101,15 @@ function loadData() {
         savedBranches.forEach(function (branch) {
           if (typeof product.stock[branch] !== 'number') product.stock[branch] = 0;
         });
+        if (!['Brand New', 'Refurbished', 'Secondhand'].includes(product.condition)) {
+          product.condition = 'Brand New';
+        }
+        const savedConditionPrices = product.conditionPrices || {};
+        product.conditionPrices = {
+          'Brand New': Number(savedConditionPrices['Brand New'] ?? product.price ?? 0),
+          'Refurbished': Number(savedConditionPrices['Refurbished'] ?? product.price ?? 0),
+          'Secondhand': Number(savedConditionPrices['Secondhand'] ?? product.price ?? 0)
+        };
         const savedSpecifications = product.specifications && typeof product.specifications === 'object' &&
           !Array.isArray(product.specifications) ? product.specifications : {};
         product.specifications = {};
@@ -62,6 +122,7 @@ function loadData() {
       saved.sales.forEach(function (sale) {
         const product = saved.products.find(function (item) { return item.id === sale.productId; });
         if (!sale.category) sale.category = product ? product.category : 'Uncategorized';
+        if (!sale.condition) sale.condition = product ? (product.condition || 'Brand New') : 'Brand New';
         delete sale.sku;
       });
       if (!Array.isArray(saved.transfers)) saved.transfers = [];
@@ -77,7 +138,7 @@ function loadData() {
 }
 
 function getAccessibleBranches() {
-  return currentUser.role === 'staff' ? [currentUser.branch] : branches.slice();
+  return isBranchScopedRole(currentUser.role) ? [currentUser.branch] : branches.slice();
 }
 
 function fillActorFields() {
@@ -91,12 +152,12 @@ function fillActorFields() {
   ].forEach(function (id) {
     const field = document.getElementById(id);
     if (!field) return;
-    field.readOnly = currentUser.role === 'staff';
-    if (currentUser.role === 'staff') field.value = currentUser.displayName;
+    field.readOnly = isBranchScopedRole(currentUser.role);
+    if (isBranchScopedRole(currentUser.role)) field.value = currentUser.displayName;
   });
   document.querySelectorAll('[data-staff-for="dispatch"], [data-staff-for="receive"]').forEach(function (field) {
-    field.readOnly = currentUser.role === 'staff';
-    if (currentUser.role === 'staff') field.value = currentUser.displayName;
+    field.readOnly = isBranchScopedRole(currentUser.role);
+    if (isBranchScopedRole(currentUser.role)) field.value = currentUser.displayName;
   });
 }
 
@@ -104,7 +165,7 @@ function restorePersistedData() {
   if (!serverMode || !persistedData) return;
   data = JSON.parse(JSON.stringify(persistedData));
   branches = data.branches;
-  if (currentUser.role === 'staff') currentBranch = currentUser.branch;
+  if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
   else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
   if (currentBranch) localStorage.setItem('katesGadgetsCurrentBranch', currentBranch);
   fillSharedControls();
@@ -257,11 +318,25 @@ function fillSharedControls() {
   const branchSelect = document.getElementById('branch-select');
   if (branchSelect) {
     const accessibleBranches = getAccessibleBranches();
+    let assignedBranchLabel = document.getElementById('staff-branch-label');
+    if (isBranchScopedRole(currentUser.role) && !assignedBranchLabel) {
+      assignedBranchLabel = document.createElement('span');
+      assignedBranchLabel.id = 'staff-branch-label';
+      assignedBranchLabel.className = 'branch-select assigned-branch';
+      assignedBranchLabel.setAttribute('role', 'status');
+      assignedBranchLabel.setAttribute('aria-label', 'Your assigned branch');
+      branchSelect.insertAdjacentElement('afterend', assignedBranchLabel);
+    }
     branchSelect.innerHTML = '<option value="">Choose your location</option>' + accessibleBranches.map(function (branch) {
       return '<option value="' + escapeHtml(branch) + '">' + escapeHtml(branch) + '</option>';
     }).join('');
     branchSelect.value = currentBranch;
-    branchSelect.disabled = currentUser.role === 'staff' || accessibleBranches.length === 0;
+    branchSelect.disabled = isBranchScopedRole(currentUser.role) || accessibleBranches.length === 0;
+    branchSelect.hidden = isBranchScopedRole(currentUser.role);
+    if (assignedBranchLabel) {
+      assignedBranchLabel.textContent = currentBranch || 'No branch assigned';
+      assignedBranchLabel.hidden = !isBranchScopedRole(currentUser.role);
+    }
   }
   const addBranchButton = document.getElementById('add-branch-button');
   if (addBranchButton) addBranchButton.hidden = currentUser.role !== 'admin';
@@ -302,10 +377,19 @@ function fillSharedControls() {
   if (analyticsBranch) {
     const oldBranch = analyticsBranch.value;
     const accessibleBranches = getAccessibleBranches();
-    analyticsBranch.innerHTML = '<option value="all">All branches</option>' + accessibleBranches.map(function (branch) {
-      return '<option value="' + escapeHtml(branch) + '">' + escapeHtml(branch) + '</option>';
-    }).join('');
-    analyticsBranch.value = oldBranch === 'all' || accessibleBranches.includes(oldBranch) ? oldBranch : 'all';
+    if (isBranchScopedRole(currentUser.role)) {
+      analyticsBranch.innerHTML = accessibleBranches.map(function (branch) {
+        return '<option value="' + escapeHtml(branch) + '">' + escapeHtml(branch) + '</option>';
+      }).join('');
+      analyticsBranch.value = currentBranch;
+      analyticsBranch.disabled = true;
+    } else {
+      analyticsBranch.innerHTML = '<option value="all">All branches</option>' + accessibleBranches.map(function (branch) {
+        return '<option value="' + escapeHtml(branch) + '">' + escapeHtml(branch) + '</option>';
+      }).join('');
+      analyticsBranch.value = oldBranch === 'all' || accessibleBranches.includes(oldBranch) ? oldBranch : 'all';
+      analyticsBranch.disabled = false;
+    }
   }
 
   fillCategorySelect('analytics-category', 'All categories');

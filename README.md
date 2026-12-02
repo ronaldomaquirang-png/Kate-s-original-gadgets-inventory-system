@@ -21,7 +21,7 @@ The application uses Firebase Authentication for email/password sign-in and Clou
    gcloud auth application-default set-quota-project kate-999ff
    ```
 
-   Do not place service-account keys or ADC credential files in the repository. In production, run the server with an attached service identity that has the equivalent permissions; avoid downloadable keys.
+   Never place service-account keys or ADC credential files in the repository. On platforms that support attached service identities, use one in production. Railway does not use an attached Google identity in this setup; its deployment instructions below use a protected Railway secret variable instead.
 
 ## Run locally
 
@@ -40,15 +40,33 @@ Requirements: Node.js 22.13 or newer.
    ```powershell
    npm.cmd start
    ```
-4. Open `http://127.0.0.1:5500` and sign in with the administrator email and password.
+4. Open `http://127.0.0.1:5501` and sign in with the administrator email and password. Set `PORT` to use a different port.
 
-The SQLite database is created at `data/inventory.sqlite` by default and is excluded from Git. Set `DATABASE_PATH` to choose another location. An administrator can add branches, enter their store addresses, create email/password accounts, assign staff to branches, and disable accounts from **User accounts**.
+The SQLite database is created at `data/inventory.sqlite` by default and is excluded from Git. Set `DATABASE_PATH` to choose another location. An administrator can add branches, enter their store addresses, create email/password accounts, assign staff and branch managers to branches, and manage accounts from **User accounts**. Branch managers have the same branch-scoped permissions as staff.
 
 At startup, the server copies the configured SQLite inventory into Firestore only if the Firestore state document does not already exist. Existing Firestore data is never overwritten by startup migration. Existing non-admin SQLite accounts do not contain Firebase identities; recreate those accounts from **User accounts** with their email addresses. The first administrator can also import existing browser records during their first sign-in if Firestore is empty and the records are available in that browser's local storage.
 
 Inventory state is currently stored in one Firestore document and writes are rejected once it approaches Firestore's 1 MiB document limit. This is appropriate for small inventories, not an unlimited or high-volume deployment.
 
-## Internet hosting
+## Railway hosting
+
+This repository includes a Railway deployment configuration. Railway's Free Trial currently provides a one-time $5 usage credit for 30 days and supports a persistent volume up to 500 MB. The free tier after the trial has $1/month in usage credits and services sleep after 5–10 minutes without traffic; Railway-managed PostgreSQL requires its paid Hobby plan. Review the current [Railway pricing](https://railway.com/pricing) before deploying.
+
+1. Create a Railway project from this GitHub repository. Once connected, Railway can automatically deploy commits pushed to the selected branch.
+2. Add a volume to the app service and mount it at `/app/data`. Set `DATABASE_PATH` to `/app/data/inventory.sqlite` so SQLite profiles and sessions survive redeployments.
+3. Add these service variables:
+   - `NODE_ENV` = `production`
+   - `DATABASE_PATH` = `/app/data/inventory.sqlite`
+   - `FIREBASE_PROJECT_ID` = `kate-999ff` (or your Firebase project ID)
+   - `FIREBASE_SERVICE_ACCOUNT` = the service-account JSON from your Firebase project
+4. Create a Firebase service account with only the permissions the app needs: Firebase Authentication user management and Firestore read/write. Store its JSON only as a Railway secret variable; never commit it or share it in chat. The server uses this variable in hosted environments and continues to use Application Default Credentials locally.
+5. Deploy, generate a Railway domain, and add that domain to Firebase Authentication's **Authorized domains**. Create the first admin from an interactive service shell with `npm run create-admin`.
+
+Railway supplies `PORT`; in production the server listens on all interfaces for Railway's HTTPS proxy. The existing Firestore inventory remains in Firebase. The SQLite database is local to the hosted service's volume, so it is not automatically copied from a development computer. If you need the existing local user profiles and sessions, migrate the local SQLite database before using the hosted instance.
+
+Railway services linked to a GitHub repository deploy on commits to the configured branch. See [Railway GitHub autodeploys](https://docs.railway.com/deployments/github-autodeploys) and [Railway volumes](https://docs.railway.com/volumes).
+
+## Other internet hosting
 
 Do not expose the HTTP development server directly to the internet. Place it behind a reverse proxy that terminates HTTPS, bind Node.js to localhost, set `NODE_ENV=production`, and have the proxy preserve the `Host` header and set `X-Forwarded-Proto: https`. The app uses Secure cookies and HSTS in production mode. Back up the SQLite database and Firestore data regularly, and protect backup locations.
 

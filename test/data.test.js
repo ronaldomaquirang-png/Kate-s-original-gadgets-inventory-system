@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mergeStaffData, projectDataForUser } = require('../server/data');
+const { mergeStaffData, normalizeData, projectDataForUser } = require('../server/data');
 
 function fixture() {
   return {
@@ -11,6 +11,7 @@ function fixture() {
       name: 'Phone',
       category: 'Phones',
       price: 100,
+      conditionPrices: { 'Brand New': 100, 'Refurbished': 80, 'Secondhand': 60 },
       reorder: 2,
       specifications: { brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black' },
       stock: { North: 5, South: 20 }
@@ -23,6 +24,17 @@ function fixture() {
 }
 
 const staff = { id: 'staff-1', displayName: 'Alex Staff', role: 'staff', branch: 'North' };
+
+test('product region codes are retained and validated', function () {
+  const input = fixture();
+  input.products[0].regionCode = 'LL/A';
+  assert.equal(normalizeData(input).products[0].regionCode, 'LL/A');
+
+  input.products[0].regionCode = 'invalid';
+  assert.throws(function () {
+    normalizeData(input);
+  }, /Product region code is not recognized/);
+});
 
 function validSale() {
   return {
@@ -75,6 +87,37 @@ test('staff cannot change another branch stock or impersonate a seller', functio
   assert.throws(function () {
     mergeStaffData(current, saleSubmission, staff);
   }, /signed-in account name/);
+});
+
+test('staff cannot override the catalog unit price for a sale', function () {
+  const current = fixture();
+  const submitted = projectDataForUser(current, staff);
+  const sale = validSale();
+  sale.price = 50;
+  sale.total = 50;
+  submitted.sales.unshift(sale);
+  submitted.products[0].stock.North = 4;
+
+  assert.throws(function () {
+    mergeStaffData(current, submitted, staff);
+  }, /Sale details do not match an available product/);
+});
+
+test('sale unit price follows the selected product condition', function () {
+  const current = fixture();
+  current.products[0].condition = 'Refurbished';
+  current.products[0].price = 80;
+  const submitted = projectDataForUser(current, staff);
+  const sale = validSale();
+  sale.condition = 'Refurbished';
+  sale.price = 80;
+  sale.total = 80;
+  submitted.sales.unshift(sale);
+  submitted.products[0].stock.North = 4;
+
+  const merged = mergeStaffData(current, submitted, staff);
+  assert.equal(merged.sales[0].condition, 'Refurbished');
+  assert.equal(merged.sales[0].price, 80);
 });
 
 test('staff can request another branch stock without seeing its quantity', function () {

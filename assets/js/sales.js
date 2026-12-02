@@ -3,8 +3,10 @@ function fillSaleProducts() {
   const selectedProduct = productSelect.value;
   const selectedBranch = document.getElementById('sale-branch').value;
   productSelect.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+    const region = productRegionForCode(product.regionCode);
+    const regionLabel = region ? ' · ' + region.code : '';
     return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
-      ' (' + currentQuantity(product, selectedBranch) + ' on hand)</option>';
+      regionLabel + ' (' + currentQuantity(product, selectedBranch) + ' on hand)</option>';
   }).join('');
   if (data.products.some(function (product) { return product.id === selectedProduct; })) {
     productSelect.value = selectedProduct;
@@ -16,8 +18,14 @@ function updateSalePrice() {
   const product = data.products.find(function (item) {
     return item.id === document.getElementById('sale-product').value;
   });
+  const condition = product ? (product.condition || 'Brand New') : '';
   document.getElementById('sale-category').value = product ? product.category : '';
-  document.getElementById('sale-price').value = product ? Number(product.price).toFixed(2) : '';
+  document.getElementById('sale-condition').value = condition;
+  const region = product ? productRegionForCode(product.regionCode) : null;
+  document.getElementById('sale-region').innerHTML = region ? productRegionMarkup(region.code) : '';
+  const conditionPrices = product && product.conditionPrices ? product.conditionPrices : null;
+  const price = product ? Number(conditionPrices ? conditionPrices[condition] : product.price) : 0;
+  document.getElementById('sale-price').value = product ? price.toFixed(2) : '';
   updateSaleTotal();
 }
 
@@ -35,7 +43,8 @@ function renderSaleRecords() {
   document.getElementById('sale-records-branch').textContent = selectedBranch || 'Choose a branch';
   document.getElementById('sale-records-body').innerHTML = sales.map(function (sale) {
     return '<tr><td>' + new Date(sale.date).toLocaleString() + '</td><td>' + escapeHtml(sale.productName) +
-      '</td><td>' + escapeHtml(sale.category) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
+      '</td><td>' + escapeHtml(sale.category) + '</td><td>' +
+      productRegionMarkup(sale.productRegionCode) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
       '</td><td>' + sale.quantity + '</td><td>' +
       money(sale.price) + '</td><td>' + money(sale.total) + '</td></tr>';
   }).join('');
@@ -49,13 +58,14 @@ function setDefaultSaleDate() {
   document.getElementById('sale-date').value = localTime;
 }
 
+setInterval(setDefaultSaleDate, 30000);
+
 document.getElementById('sale-product').addEventListener('change', updateSalePrice);
 document.getElementById('sale-branch').addEventListener('change', function () {
   fillSaleProducts();
   renderSaleRecords();
 });
 document.getElementById('sale-quantity').addEventListener('input', updateSaleTotal);
-document.getElementById('sale-price').addEventListener('input', updateSaleTotal);
 document.getElementById('sale-form').addEventListener('submit', async function (event) {
   event.preventDefault();
   const product = data.products.find(function (item) {
@@ -63,8 +73,10 @@ document.getElementById('sale-form').addEventListener('submit', async function (
   });
   const saleBranch = document.getElementById('sale-branch').value;
   const quantity = Number(document.getElementById('sale-quantity').value);
-  const price = Number(document.getElementById('sale-price').value);
-  const date = new Date(document.getElementById('sale-date').value);
+  const condition = product ? (product.condition || 'Brand New') : 'Brand New';
+  const conditionPrices = product && product.conditionPrices ? product.conditionPrices : null;
+  const price = product ? Number(conditionPrices ? conditionPrices[condition] : product.price) : 0;
+  const date = new Date();
   const soldBy = document.getElementById('sale-sold-by').value.trim();
   const message = document.getElementById('sale-message');
   message.className = 'form-message';
@@ -89,6 +101,8 @@ document.getElementById('sale-form').addEventListener('submit', async function (
     productId: product.id,
     productName: product.name,
     category: product.category,
+    condition: condition,
+    productRegionCode: product.regionCode || '',
     soldBy: soldBy,
     quantity: quantity,
     price: price,

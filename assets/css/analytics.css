@@ -1483,6 +1483,12 @@ th,
   font-size: 13px;
 }
 
+.region-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 @media (max-width: 790px) {
   .analytics-grid {
     grid-template-columns: 1fr;

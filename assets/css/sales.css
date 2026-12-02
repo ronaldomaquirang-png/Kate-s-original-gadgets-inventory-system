@@ -1386,6 +1386,25 @@ th,
   font: 700 15px 'Segoe UI', sans-serif;
 }
 
+.region-preview {
+  display: block;
+  min-height: 18px;
+}
+
+.region-preview:empty {
+  display: none;
+}
+
+.region-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.region-name {
+  color: #89877f;
+}
+
 .tip-panel {
   align-self: start;
   padding: 23px;

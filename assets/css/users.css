@@ -514,8 +514,10 @@ h1 {
 
 .table-panel {
   
-  padding: 17px 17px 17px;
+  padding: 17px 0 0;
   overflow: hidden;
+  margin:auto;
+  
 }
 
 .table-panel > .panel-heading {
@@ -576,6 +578,16 @@ td:first-child {
 .action-button:hover {
   color: #ad6d4e;
   text-decoration: underline;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-delete {
+  color: #a64d4d;
 }
 
 .status-pill {

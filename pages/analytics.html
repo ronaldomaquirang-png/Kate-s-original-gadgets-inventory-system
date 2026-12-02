@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Sales analytics</title>
-    <link rel="stylesheet" href="../assets/css/analytics.css">
+    <link rel="stylesheet" href="../assets/css/analytics.css?v=region-codes">
   </head>
   <body data-page="analytics">
     <div class="app">
@@ -40,18 +40,33 @@
               <div>
                 <p class="eyebrow">PAST PERFORMANCE</p>
                 <h1>Sales analytics</h1>
-                <p class="muted">Compare branch and product sales for your selected period.</p>
+                <p class="muted">View all recorded product sales, revenue, and performance.</p>
               </div>
             </div>
             <article class="panel analytics-filter">
               <label class="analytics-control">Branch<select id="analytics-branch"></select></label>
               <label class="analytics-control">Product category<select id="analytics-category"></select></label>
-              <label class="analytics-control">Period<select id="analytics-period"><option value="month">This month</option><option value="last-month">Last month</option><option value="year">This year (optional)</option><option value="custom">Custom dates</option></select></label>
-              <div class="date-fields" id="custom-date-fields" hidden="">
-                <label>From<input type="date" id="analytics-from"></label>
-                <label>To<input type="date" id="analytics-to"></label>
-              </div>
-              <button id="apply-analytics" class="button button-dark">Apply dates</button>
+              <label class="analytics-control">Year<select id="analytics-year"></select></label>
+              <label class="analytics-control">Month<select id="analytics-month">
+                <option value="all">All months</option>
+                <option value="0">January</option>
+                <option value="1">February</option>
+                <option value="2">March</option>
+                <option value="3">April</option>
+                <option value="4">May</option>
+                <option value="5">June</option>
+                <option value="6">July</option>
+                <option value="7">August</option>
+                <option value="8">September</option>
+                <option value="9">October</option>
+                <option value="10">November</option>
+                <option value="11">December</option>
+              </select></label>
+              <label class="analytics-control">Compare by<select id="analytics-view">
+                <option value="daily">Days</option>
+                <option value="weekly">Weeks</option>
+                <option value="monthly">Months</option>
+              </select></label>
             </article>
             <div class="stat-grid analytics-stats">
               <article class="stat-card">
@@ -63,7 +78,7 @@
                   ₱0.00
                 </div>
                 <div class="stat-foot">
-                  For the selected period
+                  Across all recorded sales
                 </div>
               </article>
               <article class="stat-card">
@@ -75,7 +90,7 @@
                   0
                 </div>
                 <div class="stat-foot">
-                  For the selected period
+                  Across all recorded sales
                 </div>
               </article>
               <article class="stat-card">
@@ -87,7 +102,7 @@
                   0
                 </div>
                 <div class="stat-foot">
-                  For the selected period
+                  Across all recorded sales
                 </div>
               </article>
             </div>
@@ -95,15 +110,15 @@
               <article class="panel chart-panel">
                 <div class="panel-heading">
                   <div>
-                    <h2>Branch sales</h2>
-                    <p class="muted" id="analytics-chart-description">Revenue by branch</p>
+                    <h2 id="analytics-chart-title">Daily sales</h2>
+                    <p class="muted" id="analytics-chart-description">Revenue by day · All recorded sales</p>
                   </div>
                   <span class="record-tag">RECORDED SALES</span>
                 </div>
                 <div class="chart-wrap analytics-chart-wrap">
                   <canvas id="analytics-chart" aria-label="Revenue comparison chart by branch"></canvas>
                   <div id="analytics-chart-empty" class="chart-empty">
-                    No sales in this period.
+                    No recorded sales.
                     <br>
                     Record sales to build your history.
                   </div>
@@ -113,7 +128,7 @@
                 <div class="panel-heading">
                   <div>
                     <h2>Top products</h2>
-                    <p class="muted">By units sold in selected period</p>
+                    <p class="muted">By units sold across all recorded sales</p>
                   </div>
                 </div>
                 <div id="top-products" class="mini-list">
@@ -123,8 +138,8 @@
             <article class="panel recent-panel">
               <div class="panel-heading">
                 <div>
-                  <h2>Sales in range</h2>
-                  <p class="muted">Individual records by branch</p>
+                  <h2>Sold products</h2>
+                  <p class="muted" id="analytics-sales-table-heading">Individual sale records across all branches</p>
                 </div>
               </div>
               <div class="table-scroll">
@@ -134,7 +149,8 @@
                       <th>DATE</th>
                       <th>BRANCH</th>
                       <th>PRODUCT</th>
-                      <th>CATEGORY</th>
+                      <th>PRODUCT TYPE</th>
+                      <th>REGION</th>
                       <th>UNITS</th>
                       <th>UNIT PRICE</th>
                       <th>TOTAL</th>
@@ -174,7 +190,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js"></script>
-    <script src="../assets/js/analytics.js"></script>
+    <script src="../assets/js/common.js?v=region-codes"></script>
+    <script src="../assets/js/analytics.js?v=region-codes"></script>
   </body>
 </html>

@@ -7,10 +7,20 @@ const loginForm = document.getElementById('login-form');
 const loginMessage = document.getElementById('login-message');
 const loginButton = document.getElementById('login-submit');
 
+async function readJsonResponse(response, action) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(action + ' returned an invalid response (HTTP ' + response.status +
+      '). Make sure you are using the application server URL. If this continues, contact your administrator.');
+  }
+}
+
 async function importLegacyRecords() {
   const dataResponse = await fetch('/api/data', { cache: 'no-store' });
   if (!dataResponse.ok) throw new Error('Could not check the shared inventory database.');
-  const state = await dataResponse.json();
+  const state = await readJsonResponse(dataResponse, 'The inventory service');
   if (!state.isEmpty) return;
 
   const savedText = localStorage.getItem('katesGadgetsInventory') ||
@@ -28,7 +38,7 @@ async function importLegacyRecords() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data: savedData })
   });
-  const result = await response.json();
+  const result = await readJsonResponse(response, 'The records import service');
   if (!response.ok) throw new Error(result.error || 'Existing records could not be imported.');
   localStorage.removeItem('katesGadgetsInventory');
   localStorage.removeItem('katesGadgetsInventoryDemo');
@@ -51,7 +61,7 @@ loginForm.addEventListener('submit', async function (event) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken: idToken })
     });
-    const result = await response.json();
+    const result = await readJsonResponse(response, 'The sign-in service');
     if (!response.ok) throw new Error(result.error || 'Could not sign in.');
     serverSessionCreated = true;
     await signOut(auth);

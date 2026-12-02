@@ -14,7 +14,8 @@ const {
   deleteExpiredSessions,
   listUsers,
   createUser,
-  updateUser
+  updateUser,
+  deleteUser
 } = require('./server/db');
 const {
   SESSION_DURATION_MS,
@@ -316,13 +317,38 @@ function handleApi(request, response, url, db, options) {
       } else {
         updated = normalizeData(mergeStaffData(state.data, body.data, user));
       }
+      const previousSaleIds = new Set(state.data.sales.map(function (sale) { return String(sale.id); }));
+      const serverSaleTime = new Date().toISOString();
+      const productById = new Map(updated.products.map(function (product) { return [String(product.id), product]; }));
+      updated.sales.forEach(function (sale) {
+        if (!previousSaleIds.has(String(sale.id))) {
+          const product = productById.get(String(sale.productId));
+          if (!product) throw new HttpError(400, 'The sold product could not be found.');
+          if (sale.productName !== product.name || sale.category !== product.category) {
+            throw new HttpError(400, 'Sale details do not match the selected product.');
+          }
+          const condition = String(sale.condition || 'Brand New');
+          if (!['Brand New', 'Refurbished', 'Secondhand'].includes(condition)) {
+            throw new HttpError(400, 'Sale has an invalid product condition.');
+          }
+          if (condition !== (product.condition || 'Brand New')) {
+            throw new HttpError(400, 'Sale condition does not match the product condition.');
+          }
+          sale.productRegionCode = product.regionCode || '';
+          const quantity = Number(sale.quantity);
+          const catalogPrice = Number(product.conditionPrices ? product.conditionPrices[condition] : product.price);
+          sale.price = catalogPrice;
+          sale.total = Number((quantity * catalogPrice).toFixed(2));
+          sale.date = serverSaleTime;
+        }
+      });
       if (!await options.stateStore.save(state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
       if (user.role === 'admin') {
         const previousBranches = state.data.branches;
         const removedBranches = previousBranches.filter(function (branch) { return !updated.branches.includes(branch); });
         if (removedBranches.length === 1) {
           const addedBranch = updated.branches.find(function (branch) { return !previousBranches.includes(branch); });
-          db.prepare("UPDATE users SET branch = ? WHERE role = 'staff' AND branch = ?").run(
+          db.prepare("UPDATE users SET branch = ? WHERE role IN ('staff', 'branch_manager') AND branch = ?").run(
             addedBranch, removedBranches[0]
           );
         }
@@ -402,8 +428,8 @@ function handleApi(request, response, url, db, options) {
       if (!target) throw new HttpError(404, 'User account not found.');
       const body = await readJson(request);
       const state = await getSharedState(options);
-      const branch = target.role === 'staff' ? String(body.branch || '') : null;
-      if (target.role === 'staff' && !state.data.branches.includes(branch)) {
+      const branch = target.role === 'admin' ? null : String(body.branch || '');
+      if (target.role !== 'admin' && !state.data.branches.includes(branch)) {
         throw new HttpError(400, 'Choose an existing branch for this staff account.');
       }
       const disabled = typeof body.disabled === 'boolean' ? body.disabled : Boolean(target.disabled);
@@ -418,6 +444,30 @@ function handleApi(request, response, url, db, options) {
       updateUser(db, target.id, { branch: branch, disabled: disabled });
       if (disabled || branch !== (target.branch || null)) {
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      }
+      return sendJson(response, 200, { ok: true });
+    }
+
+    if (userMatch && method === 'DELETE') {
+      assertSameOrigin(request);
+      if (user.role !== 'admin') throw new HttpError(403, 'Admin access is required.');
+      const target = findUserById(db, userMatch[1]);
+      if (!target) throw new HttpError(404, 'User account not found.');
+      if (target.id === user.id) throw new HttpError(400, 'You cannot delete your own admin account.');
+      if (target.role === 'admin') {
+        const activeAdmins = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND disabled = 0").get().count;
+        if (activeAdmins <= 1) throw new HttpError(400, 'The last active admin cannot be deleted.');
+      }
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+      deleteUser(db, target.id);
+      if (target.firebase_uid) {
+        try {
+          await options.firebaseAuth.deleteUser(target.firebase_uid);
+        } catch (error) {
+          if (error.code !== 'auth/user-not-found') {
+            console.error('Local account deleted but Firebase cleanup failed:', error);
+          }
+        }
       }
       return sendJson(response, 200, { ok: true });
     }
@@ -544,8 +594,8 @@ function createAppServer(configuration) {
 
 if (require.main === module) {
   const server = createAppServer();
-  const host = process.env.HOST || '127.0.0.1';
-  const port = Number(process.env.PORT || 5500);
+  const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+  const port = Number(process.env.PORT || 5501);
   server.listen(port, host, function () {
     console.log('Inventory system listening on ' + (process.env.NODE_ENV === 'production' ? 'HTTPS' : 'HTTP') +
       '://' + host + ':' + port);

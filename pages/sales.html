@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Sales</title>
-    <link rel="stylesheet" href="../assets/css/sales.css">
+    <link rel="stylesheet" href="../assets/css/sales.css?v=region-codes">
   </head>
   <body data-page="sales">
     <div class="app">
@@ -52,11 +52,13 @@
                   <label>Sold by<input id="sale-sold-by" required="" maxlength="80" placeholder="Staff member name"></label>
                   <label>Product category<input id="sale-category" type="text" readonly="" placeholder="Select a product" aria-label="Product category, selected automatically"></label>
                   <label>Product<select id="sale-product" required=""></select></label>
+                  <label>Product condition<input id="sale-condition" type="text" readonly="" placeholder="Select a product" aria-label="Product condition, selected automatically"></label>
+                  <label>Region / market<span id="sale-region" class="region-preview" aria-label="Product region, selected automatically"></span></label>
                   <div class="form-two">
                     <label>Quantity sold<input id="sale-quantity" type="number" min="1" step="1" required="" placeholder="e.g. 1"></label>
-                    <label>Unit price<input id="sale-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
+                    <label>Unit price<input id="sale-price" type="number" min="0" step="0.01" readonly="" required="" placeholder="0.00" aria-label="Product unit price"></label>
                   </div>
-                  <label>Date and time<input id="sale-date" type="datetime-local" required=""></label>
+                  <label>System date and time<input id="sale-date" type="datetime-local" readonly="" required="" aria-label="Current system date and time"></label>
                   <div class="sale-total">
                     Sale total
                     <strong id="sale-total">₱0.00</strong>
@@ -89,6 +91,7 @@
                       <th>DATE</th>
                       <th>PRODUCT</th>
                       <th>CATEGORY</th>
+                      <th>REGION</th>
                       <th>SOLD BY</th>
                       <th>UNITS</th>
                       <th>UNIT PRICE</th>
@@ -129,7 +132,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js"></script>
-    <script src="../assets/js/sales.js"></script>
+    <script src="../assets/js/common.js?v=region-codes"></script>
+    <script src="../assets/js/sales.js?v=region-codes"></script>
   </body>
 </html>

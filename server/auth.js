@@ -51,7 +51,7 @@ function validateNewUser(input, branches) {
   const email = String(input.email || '').trim().toLowerCase();
   const displayName = String(input.displayName || '').trim();
   const role = input.role;
-  const branch = role === 'staff' ? String(input.branch || '') : null;
+  const branch = role === 'admin' ? null : String(input.branch || '');
   const password = String(input.password || '');
 
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -63,8 +63,8 @@ function validateNewUser(input, branches) {
   if (password.length < 12 || Buffer.byteLength(password, 'utf8') > 128) {
     throw new Error('Password must be at least 12 characters and no more than 128 bytes.');
   }
-  if (role !== 'admin' && role !== 'staff') throw new Error('Choose a valid account role.');
-  if (role === 'staff' && !branches.includes(branch)) throw new Error('Choose an existing branch for this staff account.');
+  if (role !== 'admin' && role !== 'staff' && role !== 'branch_manager') throw new Error('Choose a valid account role.');
+  if (role !== 'admin' && !branches.includes(branch)) throw new Error('Choose an existing branch for this account.');
   return {
     id: '',
     email,

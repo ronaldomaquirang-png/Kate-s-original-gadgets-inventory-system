@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Inventory</title>
-    <link rel="stylesheet" href="../assets/css/inventory.css">
+    <link rel="stylesheet" href="../assets/css/inventory.css?v=region-codes">
   </head>
   <body data-page="inventory">
     <div class="app">
@@ -123,6 +123,19 @@
           <input type="hidden" id="edit-product-id">
           <label>Product name<input id="product-name" required="" maxlength="80" placeholder="e.g. Wireless earbuds"></label>
           <label>Category<input id="product-category" required="" maxlength="40" placeholder="e.g. Audio"></label>
+          <label>Region code / market (optional)
+            <select id="product-region-code">
+              <option value="">No region code</option>
+            </select>
+            <span id="product-region-preview" class="region-preview" aria-live="polite"></span>
+          </label>
+          <label>Product condition
+            <select id="product-condition" required="">
+              <option value="Brand New">Brand New</option>
+              <option value="Refurbished">Refurbished</option>
+              <option value="Secondhand">Secondhand</option>
+            </select>
+          </label>
           <div class="form-two">
             <label>Unit price<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
             <label>Low-stock alert at<input id="product-reorder" type="number" min="0" step="1" value="5" required=""></label>
@@ -149,7 +162,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js"></script>
-    <script src="../assets/js/inventory.js"></script>
+    <script src="../assets/js/common.js?v=region-codes"></script>
+    <script src="../assets/js/inventory.js?v=region-codes"></script>
   </body>
 </html>

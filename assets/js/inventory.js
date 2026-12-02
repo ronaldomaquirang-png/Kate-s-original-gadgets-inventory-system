@@ -12,7 +12,7 @@ function fillInventoryBranches(preferredBranch) {
     }).join('') : '<option value="">No branches available</option>';
   inventoryBranchSelect.value = accessibleBranches.includes(selectedBranch) ?
     selectedBranch : (accessibleBranches[0] || '');
-  inventoryBranchSelect.disabled = accessibleBranches.length === 0 || currentUser.role === 'staff';
+  inventoryBranchSelect.disabled = accessibleBranches.length === 0 || isBranchScopedRole(currentUser.role);
   document.getElementById('add-product-button').hidden = currentUser.role !== 'admin';
   document.getElementById('empty-add-product').hidden = currentUser.role !== 'admin';
 }
@@ -41,7 +41,9 @@ function renderInventory() {
       return product.specifications[field];
     }).join(' ').toLowerCase();
     const matchesText = product.name.toLowerCase().includes(search) ||
-      product.category.toLowerCase().includes(search) || specificationText.includes(search);
+      product.category.toLowerCase().includes(search) ||
+      (product.condition || 'Brand New').toLowerCase().includes(search) ||
+      specificationText.includes(search);
     const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
     const matchesStock = stockFilter === 'all' ||
       (stockFilter === 'low' && status.text === 'Low stock') ||
@@ -73,8 +75,11 @@ function renderInventory() {
       '<span class="row-actions"><button class="action-button" data-action="edit" data-id="' +
       escapeHtml(product.id) + '">Edit / stock</button><button class="action-button action-delete" data-action="delete" data-id="' +
       escapeHtml(product.id) + '">Delete</button></span>' : '<span class="muted">View only</span>';
+    const conditionAndRegion = (product.condition || 'Brand New') +
+      (product.regionCode ? ' · ' : '');
     return '<tr><td><div class="table-product"><span class="product-tile">◇</span><div class="product-summary"><strong>' +
-      escapeHtml(product.name) + '</strong>' + (specificationRows ?
+      escapeHtml(product.name) + '</strong><div class="muted"><small>' + escapeHtml(conditionAndRegion) +
+      (product.regionCode ? productRegionMarkup(product.regionCode) : '') + '</small></div>' + (specificationRows ?
       '<details class="product-specifications"><summary>View specifications</summary><dl>' +
       specificationRows + '</dl></details>' : '') +
       '</div></div></td><td>' + escapeHtml(product.category) + '</td><td>' + money(product.price) + '</td><td>' +
@@ -96,6 +101,11 @@ function openProductModal(product) {
     return;
   }
   productForm.reset();
+  const regionSelect = document.getElementById('product-region-code');
+  document.getElementById('product-region-preview').innerHTML = '';
+  regionSelect.innerHTML = '<option value="">No region code</option>' + PRODUCT_REGIONS.map(function (item) {
+    return '<option value="' + escapeHtml(item.code) + '">' + escapeHtml(item.code + ' — ' + item.region) + '</option>';
+  }).join('');
   document.getElementById('product-message').textContent = '';
   document.getElementById('edit-product-id').value = product ? product.id : '';
   document.getElementById('product-modal-title').textContent = product ? 'Edit product and stock' : 'Add product';
@@ -108,7 +118,13 @@ function openProductModal(product) {
   if (product) {
     document.getElementById('product-name').value = product.name;
     document.getElementById('product-category').value = product.category;
-    document.getElementById('product-price').value = product.price;
+    regionSelect.value = product.regionCode || '';
+    document.getElementById('product-region-preview').innerHTML = productRegionMarkup(product.regionCode);
+    const condition = product.condition || 'Brand New';
+    const conditionPrices = product.conditionPrices || {};
+    document.getElementById('product-condition').value = condition;
+    document.getElementById('product-price').value =
+      Number(conditionPrices[condition] ?? product.price ?? 0).toFixed(2);
     document.getElementById('product-reorder').value = product.reorder;
     const specifications = product.specifications || {};
     document.getElementById('product-brand').value = specifications.brand || '';
@@ -127,6 +143,10 @@ function closeProductModal() {
 
 document.getElementById('add-product-button').addEventListener('click', function () {
   openProductModal(null);
+});
+
+document.getElementById('product-region-code').addEventListener('change', function () {
+  document.getElementById('product-region-preview').innerHTML = productRegionMarkup(this.value);
 });
 document.getElementById('empty-add-product').addEventListener('click', function () {
   openProductModal(null);
@@ -150,10 +170,17 @@ productForm.addEventListener('submit', async function (event) {
   const editId = document.getElementById('edit-product-id').value;
   const name = document.getElementById('product-name').value.trim();
   const category = document.getElementById('product-category').value.trim();
+  const regionCode = document.getElementById('product-region-code').value;
+  const condition = document.getElementById('product-condition').value;
   const price = Number(document.getElementById('product-price').value);
+  const conditionPrices = {};
   const reorder = Number(document.getElementById('product-reorder').value);
   const stockQuantity = Number(document.getElementById('product-stock').value);
   const message = document.getElementById('product-message');
+  if (!Number.isFinite(price) || price < 0) {
+    message.textContent = 'Enter a valid non-negative unit price.';
+    return;
+  }
   if (!Number.isInteger(stockQuantity) || stockQuantity < 0) {
     message.textContent = 'Stock must be a whole number of 0 or more.';
     return;
@@ -174,8 +201,13 @@ productForm.addEventListener('submit', async function (event) {
     }
     const stockBranch = inventoryBranchSelect.value || currentBranch;
     const oldQuantity = currentQuantity(product, stockBranch);
+    Object.assign(conditionPrices, product.conditionPrices || {});
+    conditionPrices[condition] = price;
     product.name = name;
     product.category = category;
+    product.regionCode = regionCode;
+    product.condition = condition;
+    product.conditionPrices = conditionPrices;
     product.price = price;
     product.reorder = reorder;
     product.specifications = specifications;
@@ -188,10 +220,16 @@ productForm.addEventListener('submit', async function (event) {
     const stock = {};
     branches.forEach(function (branch) { stock[branch] = 0; });
     stock[currentBranch] = stockQuantity;
+    conditionPrices['Brand New'] = price;
+    conditionPrices.Refurbished = price;
+    conditionPrices.Secondhand = price;
     product = {
       id: makeId(),
       name: name,
       category: category,
+      regionCode: regionCode,
+      condition: condition,
+      conditionPrices: conditionPrices,
       price: price,
       reorder: reorder,
       specifications: specifications,

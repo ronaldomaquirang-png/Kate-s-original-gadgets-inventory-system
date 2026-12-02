@@ -1388,6 +1388,25 @@ th,
   margin-bottom: 14px;
 }
 
+.region-preview {
+  display: block;
+  margin-top: 6px;
+}
+
+.region-preview:empty {
+  display: none;
+}
+
+.region-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.region-name {
+  color: #89877f;
+}
+
 .category-list {
   display: flex;
   flex-wrap: wrap;

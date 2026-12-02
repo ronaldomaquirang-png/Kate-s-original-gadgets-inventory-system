@@ -635,6 +635,24 @@ form input, form select, form textarea {
   outline: none;
 }
 
+form select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+#transfer-request-form,
+#transfer-request-form label {
+  min-width: 0;
+}
+
+#request-product {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
 form textarea {
   height: auto;
   min-height: 72px;
@@ -1384,6 +1402,10 @@ th,
   border-radius: 5px;
   padding: 0 7px;
   font-size: 10px;
+}
+
+#completed-transfers-table .received-transfer-row {
+  font-weight: 700;
 }
 
 .transfer-note {

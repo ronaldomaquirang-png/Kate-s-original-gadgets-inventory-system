@@ -2,6 +2,13 @@ const { isDeepStrictEqual } = require('node:util');
 
 const COLLECTIONS = ['products', 'events', 'sales', 'transfers', 'receipts'];
 const SPECIFICATION_FIELDS = ['brand', 'model', 'variant', 'ram', 'color'];
+const PRODUCT_CONDITIONS = ['Brand New', 'Refurbished', 'Secondhand'];
+const PRODUCT_REGION_CODES = [
+  'LL/A', 'ZP/A', 'CH/A', 'J/A', 'KH/A', 'ZA/A', 'B/A', 'ZD/A', 'X/A', 'C/A',
+  'VC/A', 'HN/A', 'AE/A', 'AH/A', 'TA/A', 'TU/A', 'MY/A', 'TH/A', 'VN/A', 'E/A',
+  'LZ/A', 'BR/A', 'FN/A', 'FB/A', 'T/A', 'Y/A', 'QL/A', 'DN/A', 'FD/A', 'NF/A',
+  'RU/A', 'QN/A'
+];
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -57,12 +64,29 @@ function normalizeData(input) {
       const value = product.specifications && product.specifications[field];
       specifications[field] = typeof value === 'string' ? value.slice(0, 120) : '';
     });
+    const condition = PRODUCT_CONDITIONS.includes(product.condition) ? product.condition : 'Brand New';
+    const regionCode = String(product.regionCode || '');
+    if (regionCode && !PRODUCT_REGION_CODES.includes(regionCode)) {
+      throw new Error('Product region code is not recognized.');
+    }
+    const rawConditionPrices = isRecord(product.conditionPrices) ? product.conditionPrices : {};
+    const conditionPrices = {};
+    PRODUCT_CONDITIONS.forEach(function (conditionName) {
+      const value = Number(rawConditionPrices[conditionName] ?? price);
+      if (!Number.isFinite(value) || value < 0) {
+        throw new Error('Product condition prices must be non-negative numbers.');
+      }
+      conditionPrices[conditionName] = value;
+    });
     return {
       ...clone(product),
       id: id,
       name: name,
       category: String(product.category || 'Uncategorized').slice(0, 80),
-      price: price,
+      condition: condition,
+      regionCode: regionCode,
+      conditionPrices: conditionPrices,
+      price: conditionPrices[condition],
       reorder: reorder,
       stock: stock,
       specifications: specifications
@@ -247,8 +271,16 @@ function mergeStaffData(currentData, submitted, user) {
     const product = oldProductById.get(String(sale.productId));
     const price = Number(sale.price);
     const total = Number(sale.total);
+    const condition = String(sale.condition || 'Brand New');
+    if (!PRODUCT_CONDITIONS.includes(condition)) throw new Error('Sale has an invalid product condition.');
+    const conditionPrice = Number((product && product.conditionPrices ? product.conditionPrices : {})[condition] ??
+      (product ? product.price : 0));
+    const submittedRegionCode = String(sale.productRegionCode || '');
     if (!product || sale.productName !== product.name || sale.category !== product.category ||
+        condition !== (product.condition || 'Brand New') ||
+        (submittedRegionCode && submittedRegionCode !== String(product.regionCode || '')) ||
         !Number.isFinite(price) || price < 0 ||
+        price !== conditionPrice ||
         !Number.isFinite(total) || total !== Number((price * quantity).toFixed(2))) {
       throw new Error('Sale details do not match an available product.');
     }

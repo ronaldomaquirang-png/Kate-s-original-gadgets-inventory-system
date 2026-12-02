@@ -38,7 +38,7 @@
               <div>
                 <p class="eyebrow">ACCESS MANAGEMENT</p>
                 <h1>User accounts</h1>
-                <p class="muted">Create accounts and assign staff access to a branch.</p>
+                <p class="muted">Create accounts and assign staff or branch managers to a branch.</p>
               </div>
             </div>
             <div class="form-layout">
@@ -47,7 +47,7 @@
                 <form id="user-form">
                   <label>Display name<input id="user-display-name" required maxlength="80"></label>
                   <label>Email<input id="user-email" type="email" required maxlength="254" autocomplete="email"></label>
-                  <label>Role<select id="user-role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
+                  <label>Role<select id="user-role"><option value="staff">Staff</option><option value="branch_manager">Branch Manager</option><option value="admin">Admin</option></select></label>
                   <label id="user-branch-field">Assigned branch<select id="user-branch" required></select></label>
                   <label>Password<input id="user-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><small>Use at least 12 characters.</small></label>
                   <div class="form-message" id="user-message" role="status" aria-live="polite"></div>
@@ -90,6 +90,6 @@
       </section>
     </div>
     <script src="../assets/js/common.js"></script>
-    <script src="../assets/js/users.js"></script>
+    <script src="../assets/js/users.js?v=3"></script>
   </body>
 </html>

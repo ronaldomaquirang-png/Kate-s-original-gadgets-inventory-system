@@ -27,7 +27,7 @@ function openDatabase(filename) {
       firebase_uid TEXT,
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin', 'staff')),
+      role TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'branch_manager')),
       branch TEXT,
       disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
       created_at TEXT NOT NULL
@@ -49,6 +49,7 @@ function openDatabase(filename) {
   });
   if (!userColumns.includes('email')) db.exec('ALTER TABLE users ADD COLUMN email TEXT');
   if (!userColumns.includes('firebase_uid')) db.exec('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
+  migrateBranchManagerRole(db);
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email COLLATE NOCASE)
       WHERE email IS NOT NULL;
@@ -57,6 +58,41 @@ function openDatabase(filename) {
   `);
   db.prepare('INSERT OR IGNORE INTO app_state (id, revision, data_json) VALUES (1, 0, ?)').run(JSON.stringify(EMPTY_DATA));
   return db;
+}
+
+function migrateBranchManagerRole(db) {
+  const schema = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
+  if (!schema || schema.sql.includes("'branch_manager'")) return;
+
+  db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE;');
+  try {
+    db.exec(`
+      CREATE TABLE users_replacement (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        email TEXT,
+        firebase_uid TEXT,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'staff', 'branch_manager')),
+        branch TEXT,
+        disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO users_replacement
+        (id, username, email, firebase_uid, display_name, password_hash, role, branch, disabled, created_at)
+      SELECT id, username, email, firebase_uid, display_name, password_hash, role, branch, disabled, created_at
+      FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_replacement RENAME TO users;
+    `);
+    db.exec('COMMIT;');
+  } catch (error) {
+    db.exec('ROLLBACK;');
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
 }
 
 function getAppState(db) {
@@ -141,6 +177,10 @@ function updateUser(db, id, updates) {
   );
 }
 
+function deleteUser(db, id) {
+  db.prepare('DELETE FROM users WHERE id = ?').run(id);
+}
+
 module.exports = {
   EMPTY_DATA,
   openDatabase,
@@ -155,5 +195,6 @@ module.exports = {
   getSessionUser,
   deleteSession,
   deleteExpiredSessions,
-  updateUser
+  updateUser,
+  deleteUser
 };

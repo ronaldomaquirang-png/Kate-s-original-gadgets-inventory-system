@@ -182,6 +182,33 @@ test('login protects pages and exposes only the assigned branch to staff', async
   assert.equal(createStaff.status, 201);
   const createdStaff = await createStaff.json();
 
+  const createManager = await fetch(context.baseUrl + '/api/users', {
+    method: 'POST',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      email: 'north.manager@example.com',
+      displayName: 'North Manager',
+      password: 'manager-password-123',
+      role: 'branch_manager',
+      branch: 'North'
+    })
+  });
+  assert.equal(createManager.status, 201);
+  const createdManager = await createManager.json();
+  assert.equal(createdManager.user.role, 'branch_manager');
+
+  const managerLogin = await signIn(context, 'north.manager@example.com', 'manager-password-123');
+  assert.equal(managerLogin.response.status, 200);
+  const managerDataResponse = await fetch(context.baseUrl + '/api/data', {
+    headers: { Cookie: managerLogin.cookie }
+  });
+  const managerData = await managerDataResponse.json();
+  assert.deepEqual(managerData.data.products[0].stock, { North: 5 });
+  const managerAccountsResponse = await fetch(context.baseUrl + '/api/users', {
+    headers: { Cookie: managerLogin.cookie }
+  });
+  assert.equal(managerAccountsResponse.status, 403);
+
   const staffLogin = await signIn(context, 'north.staff@example.com', 'staff-password-123');
   assert.equal(staffLogin.response.status, 200);
   const staffAccountsPage = await fetch(context.baseUrl + '/pages/users.html', {
@@ -271,4 +298,17 @@ test('login protects pages and exposes only the assigned branch to staff', async
     headers: { Cookie: staffLogin.cookie }
   });
   assert.equal(revokedResponse.status, 401);
+
+  const deleteResponse = await fetch(context.baseUrl + '/api/users/' + createdStaff.user.id, {
+    method: 'DELETE',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie)
+  });
+  assert.equal(deleteResponse.status, 200);
+  const usersResponse = await fetch(context.baseUrl + '/api/users', {
+    headers: { Cookie: admin.cookie }
+  });
+  const usersResult = await usersResponse.json();
+  assert.equal(usersResult.users.some(function (account) {
+    return account.id === createdStaff.user.id;
+  }), false);
 });

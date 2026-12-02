@@ -53,7 +53,7 @@ function renderTrackingPage() {
   document.getElementById('outgoing-empty').hidden = outgoing.length > 0;
 
   document.getElementById('completed-transfers-body').innerHTML = completed.map(function (transfer) {
-    return '<tr><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
+    return '<tr class="received-transfer-row"><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
       '</td><td>' + escapeHtml(transfer.productName) + '</td><td>' + Number(transfer.quantity) +
       '</td><td>' + escapeHtml(transfer.receivedBy || '—') + '</td><td>' +
       (transfer.receivedAt ? formatDate(transfer.receivedAt) : '—') + '</td></tr>';
@@ -80,13 +80,13 @@ function renderTrackingPage() {
   document.getElementById('restock-empty').hidden = receipts.length > 0;
   fillActorFields();
   document.querySelectorAll('[data-staff-for="dispatch"]').forEach(function (field) {
-    if (currentUser.role === 'staff') {
+    if (isBranchScopedRole(currentUser.role)) {
       field.value = currentUser.displayName;
       field.readOnly = true;
     }
   });
   document.querySelectorAll('[data-staff-for="receive"]').forEach(function (field) {
-    if (currentUser.role === 'staff') {
+    if (isBranchScopedRole(currentUser.role)) {
       field.value = currentUser.displayName;
       field.readOnly = true;
     }
