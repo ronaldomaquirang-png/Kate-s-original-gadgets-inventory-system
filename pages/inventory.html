@@ -49,7 +49,7 @@
               </div>
               <div class="tool-row">
                 <label class="search-box"><span>⌕</span><input id="inventory-search" type="search" placeholder="Search products..." aria-label="Search products"></label>
-                <select id="stock-filter" class="filter-select" aria-label="Filter by stock status"><option value="all">All stock</option><option value="low">Low stock</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
+                <select id="stock-filter" class="filter-select" aria-label="Filter by stock status"><option value="all">All phones</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               </div>
             </div>
             <article class="panel table-panel">
@@ -67,6 +67,7 @@
                     <tr>
                       <th>PRODUCT</th>
                       <th>CATEGORY</th>
+                      <th>IMEI</th>
                       <th>PRICE</th>
                       <th>ON HAND</th>
                       <th>STATUS</th>
@@ -132,14 +133,10 @@
           <label>Product condition
             <select id="product-condition" required="">
               <option value="Brand New">Brand New</option>
-              <option value="Refurbished">Refurbished</option>
               <option value="Secondhand">Secondhand</option>
             </select>
           </label>
-          <div class="form-two">
-            <label>Unit price<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
-            <label>Low-stock alert at<input id="product-reorder" type="number" min="0" step="1" value="5" required=""></label>
-          </div>
+          <label>Unit price<input id="product-price" type="number" min="0" step="0.01" required="" placeholder="0.00"></label>
           <p class="eyebrow">SPECIFICATIONS</p>
           <div class="form-two">
             <label>Brand<input id="product-brand" maxlength="60" placeholder="e.g. Apple"></label>
@@ -148,11 +145,8 @@
             <label>RAM<input id="product-ram" maxlength="40" placeholder="e.g. 8GB"></label>
             <label>Color<input id="product-color" maxlength="40" placeholder="e.g. Desert Titanium"></label>
           </div>
-          <label>
-            <span id="product-stock-add-prompt">Starting stock at <span class="current-branch">your actual location</span></span>
-            <span id="product-stock-edit-prompt" hidden="">Current stock at <span id="inventory-stock-branch"></span></span>
-            <input id="product-stock" type="number" min="0" step="1" value="0" required="">
-          </label>
+          <label>IMEI<input id="product-imei" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" required="" placeholder="15-digit IMEI"></label>
+          <label>IMEI<input id="product-imei" type="text" inputmode="numeric" pattern="[0-9]{15}" maxlength="15" required="" placeholder="15-digit IMEI"></label>
           <div class="form-message" id="product-message" aria-live="polite">
           </div>
           <div class="modal-actions">
@@ -162,7 +156,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js?v=region-codes"></script>
-    <script src="../assets/js/inventory.js?v=region-codes"></script>
+    <script src="../assets/js/common.js?v=imei-inventory"></script>
+    <script src="../assets/js/inventory.js?v=imei-inventory"></script>
   </body>
 </html>

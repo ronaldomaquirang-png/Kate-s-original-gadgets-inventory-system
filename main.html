@@ -45,7 +45,7 @@
                 <h1>Good day, <span id="greeting-name">Kate</span> <span class="wave">✦</span></h1>
                 <p class="muted">Here’s what’s happening at <span class="current-branch">your actual location</span>.</p>
               </div>
-              <a class="button button-dark" href="pages/inventory.html">＋ Add a product</a>
+              <a class="button button-dark" id="dashboard-add-product" href="pages/inventory.html" hidden="">＋ Add a product</a>
             </div>
             <div class="stat-grid">
               <article class="stat-card">
@@ -57,7 +57,7 @@
                   0
                 </div>
                 <div class="stat-foot">
-                  Products in inventory
+                  Phone models in stock
                 </div>
               </article>
               <article class="stat-card">
@@ -75,13 +75,13 @@
               <article class="stat-card">
                 <div class="stat-top">
                   <span class="stat-icon yellow">!</span>
-                  <span class="stat-caption">NEEDS ATTENTION</span>
+                  <span class="stat-caption">MISSING IMEI</span>
                 </div>
                 <div class="stat-value" id="stat-low">
                   0
                 </div>
                 <div class="stat-foot">
-                  At or below reorder level
+                  Legacy entries without an IMEI
                 </div>
               </article>
               <article class="stat-card">
@@ -118,8 +118,8 @@
               <article class="panel attention-panel">
                 <div class="panel-heading">
                   <div>
-                    <h2>Stock to watch</h2>
-                    <p class="muted">At or below reorder level</p>
+                    <h2>Phones needing an IMEI</h2>
+                    <p class="muted">Legacy entries cannot be stocked or sold until identified</p>
                   </div>
                   <a class="inline-link" href="pages/inventory.html">View inventory →</a>
                 </div>
@@ -165,7 +165,7 @@
         </form>
       </section>
     </div>
-    <script src="assets/js/common.js"></script>
-    <script src="assets/js/dashboard.js"></script>
+    <script src="assets/js/common.js?v=imei-inventory"></script>
+    <script src="assets/js/dashboard.js?v=imei-inventory"></script>
   </body>
 </html>

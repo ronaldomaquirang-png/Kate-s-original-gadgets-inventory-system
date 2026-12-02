@@ -1,8 +1,8 @@
 const { isDeepStrictEqual } = require('node:util');
 
-const COLLECTIONS = ['products', 'events', 'sales', 'transfers', 'receipts'];
+const COLLECTIONS = ['events', 'sales', 'transfers', 'receipts'];
 const SPECIFICATION_FIELDS = ['brand', 'model', 'variant', 'ram', 'color'];
-const PRODUCT_CONDITIONS = ['Brand New', 'Refurbished', 'Secondhand'];
+const PRODUCT_CONDITIONS = ['Brand New', 'Secondhand'];
 const PRODUCT_REGION_CODES = [
   'LL/A', 'ZP/A', 'CH/A', 'J/A', 'KH/A', 'ZA/A', 'B/A', 'ZD/A', 'X/A', 'C/A',
   'VC/A', 'HN/A', 'AE/A', 'AH/A', 'TA/A', 'TU/A', 'MY/A', 'TH/A', 'VN/A', 'E/A',
@@ -47,18 +47,27 @@ function normalizeData(input) {
     const name = String(product.name || '').trim();
     if (!id || id.length > 100 || !name || name.length > 120) throw new Error('Each product needs a valid ID and name.');
     const price = Number(product.price);
-    const reorder = Number(product.reorder);
+    const reorder = Number(product.reorder || 0);
     if (!Number.isFinite(price) || price < 0 || !Number.isFinite(reorder) || reorder < 0) {
       throw new Error('Product price and reorder level must be non-negative numbers.');
     }
+    const imei = String(product.imei || '').trim();
+    if (imei && !/^\d{15}$/.test(imei)) throw new Error('Each IMEI must contain exactly 15 digits.');
     const stock = {};
+    let totalStock = 0;
     branches.forEach(function (branch) {
-      const quantity = Number((product.stock || {})[branch] || 0);
-      if (!Number.isSafeInteger(quantity) || quantity < 0) {
-        throw new Error('Product stock must be a non-negative whole number.');
+      const submittedQuantity = Number((product.stock || {})[branch] || 0);
+      if (!imei) {
+        stock[branch] = 0;
+        return;
       }
-      stock[branch] = quantity;
+      if (!Number.isSafeInteger(submittedQuantity) || submittedQuantity < 0 || submittedQuantity > 1) {
+        throw new Error('An IMEI can be in stock at only one branch.');
+      }
+      totalStock += submittedQuantity;
+      stock[branch] = submittedQuantity;
     });
+    if (totalStock > 1) throw new Error('An IMEI can be in stock at only one branch.');
     const specifications = {};
     SPECIFICATION_FIELDS.forEach(function (field) {
       const value = product.specifications && product.specifications[field];
@@ -83,6 +92,7 @@ function normalizeData(input) {
       id: id,
       name: name,
       category: String(product.category || 'Uncategorized').slice(0, 80),
+      imei: imei,
       condition: condition,
       regionCode: regionCode,
       conditionPrices: conditionPrices,
@@ -93,8 +103,14 @@ function normalizeData(input) {
     };
   });
   assertUniqueIds(products, 'products');
+  const imeis = new Set();
+  products.forEach(function (product) {
+    if (!product.imei) return;
+    if (imeis.has(product.imei)) throw new Error('IMEIs must be unique.');
+    imeis.add(product.imei);
+  });
 
-  const result = { branches: branches, branchAddresses: branchAddresses };
+  const result = { branches: branches, branchAddresses: branchAddresses, products: products };
   COLLECTIONS.forEach(function (name) {
     result[name] = normalizeArray(input[name], name).map(function (item) {
       if (!isRecord(item)) throw new Error('Invalid record in ' + name + '.');
@@ -187,18 +203,16 @@ function mergeStaffData(currentData, submitted, user) {
   COLLECTIONS.forEach(function (name) {
     if (!Array.isArray(submitted[name])) throw new Error('Invalid ' + name + ' list.');
   });
+  if (!Array.isArray(submitted.products)) throw new Error('Invalid products list.');
 
   const oldProducts = currentData.products;
-  const nextProducts = submitted.products;
-  if (!Array.isArray(nextProducts) || nextProducts.length !== oldProducts.length) {
-    throw new Error('Staff cannot add or remove products.');
-  }
   const oldProductById = new Map(oldProducts.map(function (item) { return [String(item.id), item]; }));
+  const nextProducts = submitted.products;
   const nextProductById = new Map(nextProducts.map(function (item) { return [String(item.id), item]; }));
-  if (nextProductById.size !== oldProductById.size) throw new Error('Staff cannot add or remove products.');
+  if (nextProductById.size !== nextProducts.length) throw new Error('Products must have unique IDs.');
   oldProducts.forEach(function (oldProduct) {
     const nextProduct = nextProductById.get(String(oldProduct.id));
-    if (!nextProduct) throw new Error('Staff cannot add or remove products.');
+    if (!nextProduct) throw new Error('Staff cannot remove products.');
     const oldWithoutStock = clone(oldProduct);
     const nextWithoutStock = clone(nextProduct);
     delete oldWithoutStock.stock;
@@ -211,7 +225,7 @@ function mergeStaffData(currentData, submitted, user) {
       throw new Error('Staff can only access stock at their assigned branch.');
     }
     const quantity = Number((nextProduct.stock || {})[branch] || 0);
-    if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error('Stock must be a non-negative whole number.');
+    if (quantity !== 0 && quantity !== 1) throw new Error('An IMEI can be in stock only once.');
   });
 
   const oldSales = currentData.sales.filter(function (sale) { return sale.branch === branch; });
@@ -223,6 +237,39 @@ function mergeStaffData(currentData, submitted, user) {
   validateNewIds(oldSales, newSales, 'sales');
   validateNewIds(oldEvents, newEvents, 'activity');
   validateNewIds(oldReceipts, newReceipts, 'restock');
+
+  const newProducts = nextProducts.filter(function (product) {
+    return !oldProductById.has(String(product.id));
+  });
+  if (newProducts.length !== newReceipts.length) {
+    throw new Error('Each staff-added phone must have one matching supplier restock record.');
+  }
+  const newProductById = new Map(newProducts.map(function (product) {
+    return [String(product.id), product];
+  }));
+  newReceipts.forEach(function (receipt) {
+    const template = oldProductById.get(String(receipt.templateProductId));
+    const receivedProduct = newProductById.get(String(receipt.productId));
+    if (Number(receipt.quantity) !== 1 || !/^\d{15}$/.test(String(receipt.imei || '')) ||
+        !template || !receivedProduct || receipt.productName !== template.name ||
+        receivedProduct.imei !== receipt.imei) {
+      throw new Error('Restock details do not match a valid phone and IMEI.');
+    }
+    validateActor(receipt, 'receivedBy', user);
+    validateDate(receipt.date, 'Restock');
+    const expectedProduct = clone(template);
+    expectedProduct.id = receivedProduct.id;
+    expectedProduct.imei = receipt.imei;
+    expectedProduct.stock = { [branch]: 1 };
+    if (!isDeepStrictEqual(receivedProduct, expectedProduct)) {
+      throw new Error('Restocked phone details must match the selected product.');
+    }
+  });
+  newProducts.forEach(function (product) {
+    if (!newReceipts.some(function (receipt) { return String(receipt.productId) === String(product.id); })) {
+      throw new Error('Staff cannot add products except through a valid IMEI restock.');
+    }
+  });
 
   const oldTransfers = currentData.transfers.filter(function (transfer) {
     return transfer.fromBranch === branch || transfer.toBranch === branch;
@@ -266,45 +313,34 @@ function mergeStaffData(currentData, submitted, user) {
 
   const deltas = new Map();
   newSales.forEach(function (sale) {
-    const quantity = Number(sale.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Sale quantity must be a positive whole number.');
     const product = oldProductById.get(String(sale.productId));
     const price = Number(sale.price);
     const total = Number(sale.total);
     const condition = String(sale.condition || 'Brand New');
-    if (!PRODUCT_CONDITIONS.includes(condition)) throw new Error('Sale has an invalid product condition.');
-    const conditionPrice = Number((product && product.conditionPrices ? product.conditionPrices : {})[condition] ??
-      (product ? product.price : 0));
+    if (Number(sale.quantity) !== 1 || !product || sale.imei !== product.imei ||
+        !PRODUCT_CONDITIONS.includes(condition)) {
+      throw new Error('Sale must identify one available phone by its registered IMEI.');
+    }
+    const conditionPrice = Number((product.conditionPrices || {})[condition] ?? product.price);
     const submittedRegionCode = String(sale.productRegionCode || '');
-    if (!product || sale.productName !== product.name || sale.category !== product.category ||
+    if (sale.productName !== product.name || sale.category !== product.category ||
         condition !== (product.condition || 'Brand New') ||
         (submittedRegionCode && submittedRegionCode !== String(product.regionCode || '')) ||
-        !Number.isFinite(price) || price < 0 ||
-        price !== conditionPrice ||
-        !Number.isFinite(total) || total !== Number((price * quantity).toFixed(2))) {
+        !Number.isFinite(price) || price !== conditionPrice ||
+        !Number.isFinite(total) || total !== Number(price.toFixed(2))) {
       throw new Error('Sale details do not match an available product.');
     }
     validateActor(sale, 'soldBy', user);
     validateDate(sale.date, 'Sale');
-    addDelta(deltas, sale.productId, -quantity);
+    addDelta(deltas, sale.productId, -1);
   });
-  newReceipts.forEach(function (receipt) {
-    const quantity = Number(receipt.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Restock quantity must be a positive whole number.');
-    const product = oldProductById.get(String(receipt.productId));
-    if (!product || receipt.productName !== product.name) throw new Error('Restock details do not match an available product.');
-    validateActor(receipt, 'receivedBy', user);
-    validateDate(receipt.date, 'Restock');
-    addDelta(deltas, receipt.productId, quantity);
-  });
+
   newTransfers.forEach(function (transfer) {
-    const quantity = Number(transfer.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Transfer quantity must be a positive whole number.');
     const product = oldProductById.get(String(transfer.productId));
-    if (!product || transfer.productName !== product.name ||
+    if (Number(transfer.quantity) !== 1 || !product || transfer.imei !== product.imei ||
         !currentData.branches.includes(transfer.fromBranch) ||
         !currentData.branches.includes(transfer.toBranch) || transfer.fromBranch === transfer.toBranch) {
-      throw new Error('Transfer details do not match an available product and branch.');
+      throw new Error('Transfer must identify one phone by IMEI and valid branches.');
     }
     if (transfer.kind === 'direct' && transfer.status === 'outgoing' && transfer.fromBranch === branch) {
       if (transfer.requestedBy || transfer.receivedBy || transfer.receivedAt) {
@@ -313,13 +349,8 @@ function mergeStaffData(currentData, submitted, user) {
       validateActor(transfer, 'transferredBy', user);
       validateDate(transfer.requestedAt, 'Transfer');
       validateDate(transfer.dispatchedAt, 'Transfer dispatch');
-      addDelta(deltas, transfer.productId, -quantity);
+      addDelta(deltas, transfer.productId, -1);
     } else if (transfer.kind === 'request' && transfer.status === 'pending' && transfer.toBranch === branch) {
-      const sourceProduct = oldProductById.get(String(transfer.productId));
-      if (!currentData.branches.includes(transfer.fromBranch) || transfer.fromBranch === branch ||
-          !sourceProduct || Number(sourceProduct.stock[transfer.fromBranch] || 0) < quantity) {
-        throw new Error('The selected source branch does not have enough stock for this request.');
-      }
       if (transfer.transferredBy || transfer.receivedBy || transfer.dispatchedAt || transfer.receivedAt) {
         throw new Error('A new transfer request has an invalid status.');
       }
@@ -331,18 +362,18 @@ function mergeStaffData(currentData, submitted, user) {
   });
   transferUpdates.forEach(function (update) {
     const transfer = update.transfer;
-    const quantity = Number(transfer.quantity);
-    if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Transfer quantity must be a positive whole number.');
-    if (update.action === 'dispatch') addDelta(deltas, transfer.productId, -quantity);
-    else addDelta(deltas, transfer.productId, quantity);
+    if (Number(transfer.quantity) !== 1) throw new Error('A transfer must identify one phone by IMEI.');
+    const product = oldProductById.get(String(transfer.productId));
+    if (!product || transfer.imei !== product.imei) throw new Error('Transfer IMEI does not match the selected phone.');
+    addDelta(deltas, transfer.productId, update.action === 'dispatch' ? -1 : 1);
   });
 
   oldProducts.forEach(function (oldProduct) {
     const submittedProduct = nextProductById.get(String(oldProduct.id));
     const oldQuantity = Number(oldProduct.stock[branch] || 0);
     const expected = oldQuantity + (deltas.get(String(oldProduct.id)) || 0);
-    if (expected < 0 || Number(submittedProduct.stock[branch] || 0) !== expected) {
-      throw new Error('Stock changes must match a valid sale, transfer, or restock operation.');
+    if (expected < 0 || expected > 1 || Number(submittedProduct.stock[branch] || 0) !== expected) {
+      throw new Error('IMEI stock changes must match a valid sale or transfer.');
     }
   });
   newEvents.forEach(function (record) {
@@ -354,6 +385,7 @@ function mergeStaffData(currentData, submitted, user) {
   merged.products.forEach(function (product) {
     product.stock[branch] = Number(nextProductById.get(String(product.id)).stock[branch] || 0);
   });
+  newProducts.forEach(function (product) { merged.products.push(clone(product)); });
   merged.sales = newSales.concat(merged.sales);
   merged.events = newEvents.concat(merged.events);
   merged.receipts = newReceipts.concat(merged.receipts);

@@ -7,7 +7,9 @@ function getVisibleTransfers() {
 function renderTransferRows(transfers, includeAction) {
   return transfers.map(function (transfer) {
     let action = '<span class="muted">—</span>';
-    if (includeAction === 'dispatch' && transfer.fromBranch === currentBranch) {
+    if (!transfer.imei) {
+      action = '<span class="muted">Legacy quantity record</span>';
+    } else if (includeAction === 'dispatch' && transfer.fromBranch === currentBranch) {
       action = '<span class="transfer-action"><input type="text" data-staff-for="dispatch" aria-label="Transferred by" maxlength="80" placeholder="Transferred by">' +
         '<button class="action-button" type="button" data-action="dispatch" data-id="' + escapeHtml(transfer.id) +
         '">Dispatch</button></span>';
@@ -25,7 +27,7 @@ function renderTransferRows(transfers, includeAction) {
     const eventDate = includeAction === 'receive' ? transfer.dispatchedAt : transfer.requestedAt;
     return '<tr><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
       '</td><td>' + escapeHtml(transfer.productName) + (transfer.note ? '<small class="transfer-note">' +
-      escapeHtml(transfer.note) + '</small>' : '') + '</td><td>' + Number(transfer.quantity) +
+      escapeHtml(transfer.note) + '</small>' : '') +       '</td><td>' + escapeHtml(transfer.imei || 'Legacy quantity record') +
       '</td><td>' + escapeHtml(person || '—') + '</td><td>' +
       (eventDate ? formatDate(eventDate) : '—') + '</td><td>' + action + '</td></tr>';
   }).join('');
@@ -54,7 +56,7 @@ function renderTrackingPage() {
 
   document.getElementById('completed-transfers-body').innerHTML = completed.map(function (transfer) {
     return '<tr class="received-transfer-row"><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
-      '</td><td>' + escapeHtml(transfer.productName) + '</td><td>' + Number(transfer.quantity) +
+      '</td><td>' + escapeHtml(transfer.productName) + '</td><td>' + escapeHtml(transfer.imei || 'Legacy quantity record') +
       '</td><td>' + escapeHtml(transfer.receivedBy || '—') + '</td><td>' +
       (transfer.receivedAt ? formatDate(transfer.receivedAt) : '—') + '</td></tr>';
   }).join('');
@@ -63,9 +65,9 @@ function renderTrackingPage() {
 
   const receiptProduct = document.getElementById('restock-product');
   const selectedProduct = receiptProduct.value;
-  receiptProduct.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+  receiptProduct.innerHTML = '<option value="">Select a product model</option>' + data.products.map(function (product) {
     return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
-      ' (' + currentQuantity(product, currentBranch) + ' on hand)</option>';
+      (product.imei ? ' · ' + escapeHtml(product.imei) : '') + '</option>';
   }).join('');
   if (data.products.some(function (product) { return product.id === selectedProduct; })) {
     receiptProduct.value = selectedProduct;
@@ -73,8 +75,9 @@ function renderTrackingPage() {
 
   document.getElementById('restock-body').innerHTML = receipts.map(function (receipt) {
     return '<tr><td>' + formatDate(receipt.date) + '</td><td>' + escapeHtml(receipt.productName) +
-      '</td><td>' + Number(receipt.quantity) + '</td><td>' + escapeHtml(receipt.supplier) +
-      '</td><td>' + escapeHtml(receipt.receivedBy) + '</td><td>' + escapeHtml(receipt.note || '—') + '</td></tr>';
+      '</td><td>' + escapeHtml(receipt.imei || 'Legacy quantity record') + '</td><td>' +
+      escapeHtml(receipt.supplier) + '</td><td>' + escapeHtml(receipt.receivedBy) +
+      '</td><td>' + escapeHtml(receipt.note || '—') + '</td></tr>';
   }).join('');
   document.getElementById('restock-table').hidden = receipts.length === 0;
   document.getElementById('restock-empty').hidden = receipts.length > 0;
@@ -97,45 +100,49 @@ async function updateTransferStatus(id, action, staffName) {
   const transfer = (data.transfers || []).find(function (item) { return item.id === id; });
   const message = document.getElementById('tracking-message');
   message.className = 'form-message';
-  if (!transfer) { message.textContent = 'This transfer could not be found.'; return; }
+  if (!transfer || !transfer.imei) { message.textContent = 'This transfer does not identify a phone by IMEI.'; return; }
   if (!staffName) {
     message.textContent = action === 'dispatch' ? 'Enter who is sending this transfer.' : 'Enter who received this transfer.';
     return;
   }
 
   const product = data.products.find(function (item) { return item.id === transfer.productId; });
-  if (!product) { message.textContent = 'The product for this transfer could not be found.'; return; }
+  if (!product || product.imei !== transfer.imei) { message.textContent = 'The phone for this transfer could not be found.'; return; }
   if (action === 'dispatch') {
     if (transfer.status !== 'pending' || transfer.fromBranch !== currentBranch) {
       message.textContent = 'Only the source branch can dispatch a pending request.';
       return;
     }
-    if (currentQuantity(product, transfer.fromBranch) < Number(transfer.quantity)) {
-      message.textContent = 'There is not enough stock at the source branch to dispatch this request.';
+    if (currentQuantity(product, transfer.fromBranch) !== 1) {
+      message.textContent = 'The requested IMEI is not available at the source branch.';
       return;
     }
-    product.stock[transfer.fromBranch] -= Number(transfer.quantity);
+    product.stock[transfer.fromBranch] = 0;
     transfer.status = 'outgoing';
     transfer.transferredBy = staffName;
     transfer.dispatchedAt = new Date().toISOString();
     addEvent('transfer', 'Transfer dispatched: ' + transfer.productName,
-      transfer.quantity + ' units sent to ' + transfer.toBranch + ' by ' + staffName, transfer.fromBranch);
+      'IMEI ' + transfer.imei + ' sent to ' + transfer.toBranch + ' by ' + staffName, transfer.fromBranch);
   } else {
     if (transfer.status !== 'outgoing' || transfer.toBranch !== currentBranch) {
       message.textContent = 'Only the destination branch can receive an outgoing transfer.';
       return;
     }
-    product.stock[transfer.toBranch] = currentQuantity(product, transfer.toBranch) + Number(transfer.quantity);
+    if (currentQuantity(product, transfer.toBranch) !== 0) {
+      message.textContent = 'This IMEI is already registered at the destination branch.';
+      return;
+    }
+    product.stock[transfer.toBranch] = 1;
     transfer.status = 'received';
     transfer.receivedBy = staffName;
     transfer.receivedAt = new Date().toISOString();
     addEvent('transfer', 'Transfer received: ' + transfer.productName,
-      transfer.quantity + ' units received from ' + transfer.fromBranch + ' by ' + staffName, transfer.toBranch);
+      'IMEI ' + transfer.imei + ' received from ' + transfer.fromBranch + ' by ' + staffName, transfer.toBranch);
   }
 
   if (await saveData()) {
     renderTrackingPage();
-    message.textContent = action === 'dispatch' ? 'Transfer marked as outgoing.' : 'Transfer received and stock updated.';
+    message.textContent = action === 'dispatch' ? 'Phone marked as outgoing.' : 'Phone received and branch inventory updated.';
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
@@ -157,43 +164,51 @@ document.getElementById('outgoing-transfers-body').addEventListener('click', asy
 
 document.getElementById('restock-form').addEventListener('submit', async function (event) {
   event.preventDefault();
-  const product = data.products.find(function (item) {
+  const template = data.products.find(function (item) {
     return item.id === document.getElementById('restock-product').value;
   });
-  const quantity = Number(document.getElementById('restock-quantity').value);
+  const imei = document.getElementById('restock-imei').value.trim();
   const supplier = document.getElementById('restock-supplier').value.trim();
   const receivedBy = document.getElementById('restock-by').value.trim();
   const note = document.getElementById('restock-note').value.trim();
   const message = document.getElementById('restock-message');
   message.className = 'form-message';
   if (!currentBranch) { message.textContent = 'Add your actual branch location first.'; return; }
-  if (!product) { message.textContent = 'Choose a product first.'; return; }
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    message.textContent = 'Quantity must be a whole number above zero.';
+  if (!template) { message.textContent = 'Choose a product model first.'; return; }
+  if (!/^\d{15}$/.test(imei)) { message.textContent = 'Enter a valid 15-digit IMEI.'; return; }
+  if (data.products.some(function (product) { return product.imei === imei; })) {
+    message.textContent = 'That IMEI is already registered.';
     return;
   }
   if (!supplier) { message.textContent = 'Enter the supplier or stock source.'; return; }
-  if (!receivedBy) { message.textContent = 'Enter who received this stock.'; return; }
+  if (!receivedBy) { message.textContent = 'Enter who received this phone.'; return; }
 
   const now = new Date().toISOString();
-  product.stock[currentBranch] = currentQuantity(product, currentBranch) + quantity;
+  const phone = JSON.parse(JSON.stringify(template));
+  phone.id = makeId();
+  phone.imei = imei;
+  phone.stock = {};
+  phone.stock[currentBranch] = 1;
+  data.products.push(phone);
   data.receipts.unshift({
     id: makeId(),
-    productId: product.id,
-    productName: product.name,
+    productId: phone.id,
+    templateProductId: template.id,
+    productName: template.name,
+    imei: imei,
     branch: currentBranch,
-    quantity: quantity,
+    quantity: 1,
     supplier: supplier,
     receivedBy: receivedBy,
     note: note,
     date: now
   });
-  addEvent('stock', 'Supplier restock received: ' + product.name,
-    quantity + ' units received from ' + supplier + ' by ' + receivedBy + (note ? ' · ' + note : ''), currentBranch);
+  addEvent('stock', 'Supplier phone received: ' + phone.name,
+    'IMEI ' + imei + ' received from ' + supplier + ' by ' + receivedBy + (note ? ' · ' + note : ''), currentBranch);
   if (await saveData()) {
     document.getElementById('restock-form').reset();
     renderTrackingPage();
-    message.textContent = 'Restock recorded and branch stock updated.';
+    message.textContent = 'Phone restock recorded and IMEI added to branch inventory.';
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }

@@ -18,10 +18,9 @@ function fillInventoryBranches(preferredBranch) {
 }
 
 function getStockStatus(product, branchName) {
-  const quantity = currentQuantity(product, branchName);
-  if (quantity <= 0) return { text: 'Out of stock', className: 'status-out' };
-  if (quantity <= Number(product.reorder)) return { text: 'Low stock', className: 'status-low' };
-  return { text: 'In stock', className: 'status-ok' };
+  const available = Boolean(product.imei) && currentQuantity(product, branchName) > 0;
+  return available ? { text: 'In stock', className: 'status-ok' } :
+    { text: 'Out of stock', className: 'status-out' };
 }
 
 function renderInventory() {
@@ -42,11 +41,11 @@ function renderInventory() {
     }).join(' ').toLowerCase();
     const matchesText = product.name.toLowerCase().includes(search) ||
       product.category.toLowerCase().includes(search) ||
+      String(product.imei || '').includes(search) ||
       (product.condition || 'Brand New').toLowerCase().includes(search) ||
       specificationText.includes(search);
     const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
     const matchesStock = stockFilter === 'all' ||
-      (stockFilter === 'low' && status.text === 'Low stock') ||
       (stockFilter === 'in' && status.text === 'In stock') ||
       (stockFilter === 'out' && status.text === 'Out of stock');
     return matchesText && matchesCategory && matchesStock;
@@ -73,7 +72,7 @@ function renderInventory() {
     }).join('');
     const actions = currentUser.role === 'admin' ?
       '<span class="row-actions"><button class="action-button" data-action="edit" data-id="' +
-      escapeHtml(product.id) + '">Edit / stock</button><button class="action-button action-delete" data-action="delete" data-id="' +
+      escapeHtml(product.id) + '">Edit phone</button><button class="action-button action-delete" data-action="delete" data-id="' +
       escapeHtml(product.id) + '">Delete</button></span>' : '<span class="muted">View only</span>';
     const conditionAndRegion = (product.condition || 'Brand New') +
       (product.regionCode ? ' · ' : '');
@@ -82,14 +81,15 @@ function renderInventory() {
       (product.regionCode ? productRegionMarkup(product.regionCode) : '') + '</small></div>' + (specificationRows ?
       '<details class="product-specifications"><summary>View specifications</summary><dl>' +
       specificationRows + '</dl></details>' : '') +
-      '</div></div></td><td>' + escapeHtml(product.category) + '</td><td>' + money(product.price) + '</td><td>' +
-      currentQuantity(product, displayedBranch) + '</td><td><span class="status-pill ' + status.className + '">' + status.text +
+      '</div></div></td><td>' + escapeHtml(product.category) + '</td><td>' + escapeHtml(product.imei || 'IMEI needed') +
+      '</td><td>' + money(product.price) + '</td><td>' + currentQuantity(product, displayedBranch) +
+      '</td><td><span class="status-pill ' + status.className + '">' + status.text +
       '</span></td><td>' + actions + '</td></tr>';
   }).join('');
   empty.hidden = data.products.length > 0;
   table.hidden = products.length === 0;
   if (data.products.length > 0 && products.length === 0) {
-    body.innerHTML = '<tr><td colspan="6" class="empty-inline">No products match these filters.</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="empty-inline">No phones match these filters.</td></tr>';
     table.hidden = false;
   }
 }
@@ -108,24 +108,20 @@ function openProductModal(product) {
   }).join('');
   document.getElementById('product-message').textContent = '';
   document.getElementById('edit-product-id').value = product ? product.id : '';
-  document.getElementById('product-modal-title').textContent = product ? 'Edit product and stock' : 'Add product';
-  document.getElementById('save-product').textContent = product ? 'Save changes' : 'Save product';
-  document.getElementById('product-stock-add-prompt').hidden = Boolean(product);
-  document.getElementById('product-stock-edit-prompt').hidden = !product;
-  const stockBranch = product ? inventoryBranchSelect.value : currentBranch;
-  document.getElementById('product-stock').value = product ? currentQuantity(product, stockBranch) : 0;
-  if (product) document.getElementById('inventory-stock-branch').textContent = stockBranch;
+  document.getElementById('product-modal-title').textContent = product ? 'Edit phone' : 'Add phone';
+  document.getElementById('save-product').textContent = product ? 'Save changes' : 'Save phone';
+  const imeiInput = document.getElementById('product-imei');
+  imeiInput.readOnly = Boolean(product && product.imei);
   if (product) {
     document.getElementById('product-name').value = product.name;
     document.getElementById('product-category').value = product.category;
     regionSelect.value = product.regionCode || '';
     document.getElementById('product-region-preview').innerHTML = productRegionMarkup(product.regionCode);
-    const condition = product.condition || 'Brand New';
+    document.getElementById('product-condition').value = product.condition || 'Brand New';
     const conditionPrices = product.conditionPrices || {};
-    document.getElementById('product-condition').value = condition;
     document.getElementById('product-price').value =
-      Number(conditionPrices[condition] ?? product.price ?? 0).toFixed(2);
-    document.getElementById('product-reorder').value = product.reorder;
+      Number(conditionPrices[product.condition || 'Brand New'] ?? product.price ?? 0).toFixed(2);
+    imeiInput.value = product.imei || '';
     const specifications = product.specifications || {};
     document.getElementById('product-brand').value = specifications.brand || '';
     document.getElementById('product-model').value = specifications.model || '';
@@ -173,16 +169,18 @@ productForm.addEventListener('submit', async function (event) {
   const regionCode = document.getElementById('product-region-code').value;
   const condition = document.getElementById('product-condition').value;
   const price = Number(document.getElementById('product-price').value);
-  const conditionPrices = {};
-  const reorder = Number(document.getElementById('product-reorder').value);
-  const stockQuantity = Number(document.getElementById('product-stock').value);
+  const imei = document.getElementById('product-imei').value.trim();
   const message = document.getElementById('product-message');
-  if (!Number.isFinite(price) || price < 0) {
-    message.textContent = 'Enter a valid non-negative unit price.';
+  if (!/^\d{15}$/.test(imei)) {
+    message.textContent = 'Enter a valid 15-digit IMEI.';
     return;
   }
-  if (!Number.isInteger(stockQuantity) || stockQuantity < 0) {
-    message.textContent = 'Stock must be a whole number of 0 or more.';
+  if (data.products.some(function (item) { return item.imei === imei && item.id !== editId; })) {
+    message.textContent = 'That IMEI is already registered.';
+    return;
+  }
+  if (!Number.isFinite(price) || price < 0) {
+    message.textContent = 'Enter a valid non-negative unit price.';
     return;
   }
   const specifications = {
@@ -196,12 +194,11 @@ productForm.addEventListener('submit', async function (event) {
   if (editId) {
     product = data.products.find(function (item) { return item.id === editId; });
     if (!product) {
-      message.textContent = 'This product could not be found.';
+      message.textContent = 'This phone could not be found.';
       return;
     }
-    const stockBranch = inventoryBranchSelect.value || currentBranch;
-    const oldQuantity = currentQuantity(product, stockBranch);
-    Object.assign(conditionPrices, product.conditionPrices || {});
+    const hadImei = Boolean(product.imei);
+    const conditionPrices = Object.assign({}, product.conditionPrices || {});
     conditionPrices[condition] = price;
     product.name = name;
     product.category = category;
@@ -209,34 +206,35 @@ productForm.addEventListener('submit', async function (event) {
     product.condition = condition;
     product.conditionPrices = conditionPrices;
     product.price = price;
-    product.reorder = reorder;
+    product.reorder = 0;
     product.specifications = specifications;
-    product.stock[stockBranch] = stockQuantity;
-    addEvent('product', 'Product updated: ' + name, 'Product details were edited.', currentBranch);
-    if (oldQuantity !== stockQuantity) {
-      addEvent('stock', 'Stock adjusted: ' + name, oldQuantity + ' → ' + stockQuantity + ' units.', stockBranch);
+    if (!hadImei) {
+      product.imei = imei;
+      product.stock = {};
+      branches.forEach(function (branch) { product.stock[branch] = 0; });
+      product.stock[currentBranch] = 1;
     }
+    addEvent('product', 'Phone updated: ' + name, 'Phone details were edited.', currentBranch);
   } else {
     const stock = {};
     branches.forEach(function (branch) { stock[branch] = 0; });
-    stock[currentBranch] = stockQuantity;
-    conditionPrices['Brand New'] = price;
-    conditionPrices.Refurbished = price;
-    conditionPrices.Secondhand = price;
+    stock[currentBranch] = 1;
+    const conditionPrices = { 'Brand New': price, Secondhand: price };
     product = {
       id: makeId(),
       name: name,
       category: category,
+      imei: imei,
       regionCode: regionCode,
       condition: condition,
       conditionPrices: conditionPrices,
       price: price,
-      reorder: reorder,
+      reorder: 0,
       specifications: specifications,
       stock: stock
     };
     data.products.push(product);
-    addEvent('product', 'Product added: ' + name, 'Starting stock: ' + stock[currentBranch] + ' units.', currentBranch);
+    addEvent('product', 'Phone added: ' + name, 'IMEI ' + imei + ' added to inventory.', currentBranch);
   }
   if (await saveData()) {
     closeProductModal();
@@ -254,7 +252,7 @@ document.getElementById('inventory-body').addEventListener('click', async functi
   if (button.dataset.action === 'edit') openProductModal(product);
   if (button.dataset.action === 'delete' && confirm('Delete ' + product.name + '? Past sales stay in history.')) {
     data.products = data.products.filter(function (item) { return item.id !== product.id; });
-    addEvent('delete', 'Product deleted: ' + product.name, 'Product removed from the catalog.', currentBranch);
+    addEvent('delete', 'Phone deleted: ' + product.name, 'Phone removed from the inventory.', currentBranch);
     if (await saveData()) {
       fillSharedControls();
       renderInventory();

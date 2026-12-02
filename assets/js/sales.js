@@ -2,13 +2,16 @@ function fillSaleProducts() {
   const productSelect = document.getElementById('sale-product');
   const selectedProduct = productSelect.value;
   const selectedBranch = document.getElementById('sale-branch').value;
-  productSelect.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+  const availableProducts = data.products.filter(function (product) {
+    return product.imei && currentQuantity(product, selectedBranch) > 0;
+  });
+  productSelect.innerHTML = '<option value="">Select an available phone</option>' + availableProducts.map(function (product) {
     const region = productRegionForCode(product.regionCode);
     const regionLabel = region ? ' · ' + region.code : '';
     return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
-      regionLabel + ' (' + currentQuantity(product, selectedBranch) + ' on hand)</option>';
+      regionLabel + ' · IMEI ' + escapeHtml(product.imei) + '</option>';
   }).join('');
-  if (data.products.some(function (product) { return product.id === selectedProduct; })) {
+  if (availableProducts.some(function (product) { return product.id === selectedProduct; })) {
     productSelect.value = selectedProduct;
   }
   updateSalePrice();
@@ -21,6 +24,7 @@ function updateSalePrice() {
   const condition = product ? (product.condition || 'Brand New') : '';
   document.getElementById('sale-category').value = product ? product.category : '';
   document.getElementById('sale-condition').value = condition;
+  document.getElementById('sale-imei').value = product ? product.imei : '';
   const region = product ? productRegionForCode(product.regionCode) : null;
   document.getElementById('sale-region').innerHTML = region ? productRegionMarkup(region.code) : '';
   const conditionPrices = product && product.conditionPrices ? product.conditionPrices : null;
@@ -30,9 +34,8 @@ function updateSalePrice() {
 }
 
 function updateSaleTotal() {
-  const quantity = Number(document.getElementById('sale-quantity').value || 0);
   const price = Number(document.getElementById('sale-price').value || 0);
-  document.getElementById('sale-total').textContent = money(quantity * price);
+  document.getElementById('sale-total').textContent = money(price);
 }
 
 function renderSaleRecords() {
@@ -45,7 +48,7 @@ function renderSaleRecords() {
     return '<tr><td>' + new Date(sale.date).toLocaleString() + '</td><td>' + escapeHtml(sale.productName) +
       '</td><td>' + escapeHtml(sale.category) + '</td><td>' +
       productRegionMarkup(sale.productRegionCode) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
-      '</td><td>' + sale.quantity + '</td><td>' +
+      '</td><td>' + escapeHtml(sale.imei || '—') + '</td><td>' +
       money(sale.price) + '</td><td>' + money(sale.total) + '</td></tr>';
   }).join('');
   document.getElementById('sale-records-empty').hidden = sales.length > 0;
@@ -65,14 +68,12 @@ document.getElementById('sale-branch').addEventListener('change', function () {
   fillSaleProducts();
   renderSaleRecords();
 });
-document.getElementById('sale-quantity').addEventListener('input', updateSaleTotal);
 document.getElementById('sale-form').addEventListener('submit', async function (event) {
   event.preventDefault();
   const product = data.products.find(function (item) {
     return item.id === document.getElementById('sale-product').value;
   });
   const saleBranch = document.getElementById('sale-branch').value;
-  const quantity = Number(document.getElementById('sale-quantity').value);
   const condition = product ? (product.condition || 'Brand New') : 'Brand New';
   const conditionPrices = product && product.conditionPrices ? product.conditionPrices : null;
   const price = product ? Number(conditionPrices ? conditionPrices[condition] : product.price) : 0;
@@ -81,21 +82,17 @@ document.getElementById('sale-form').addEventListener('submit', async function (
   const message = document.getElementById('sale-message');
   message.className = 'form-message';
   if (!getAccessibleBranches().includes(saleBranch)) { message.textContent = 'Choose a branch for this sale.'; return; }
-  if (!product) { message.textContent = 'Choose a product first.'; return; }
+  if (!product || !product.imei) { message.textContent = 'Choose an available phone first.'; return; }
   if (!soldBy) { message.textContent = 'Enter who made this sale.'; return; }
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    message.textContent = 'Quantity must be a whole number above zero.';
-    return;
-  }
-  if (quantity > currentQuantity(product, saleBranch)) {
-    message.textContent = 'Not enough stock. ' + currentQuantity(product, saleBranch) + ' units are available at this branch.';
+  if (currentQuantity(product, saleBranch) !== 1) {
+    message.textContent = 'That IMEI is no longer available at this branch. Refresh the phone list.';
     return;
   }
   if (!Number.isFinite(price) || price < 0 || !Number.isFinite(date.getTime())) {
     message.textContent = 'Enter a valid price and date.';
     return;
   }
-  const total = Number((quantity * price).toFixed(2));
+  const total = Number(price.toFixed(2));
   data.sales.unshift({
     id: makeId(),
     productId: product.id,
@@ -103,15 +100,16 @@ document.getElementById('sale-form').addEventListener('submit', async function (
     category: product.category,
     condition: condition,
     productRegionCode: product.regionCode || '',
+    imei: product.imei,
     soldBy: soldBy,
-    quantity: quantity,
+    quantity: 1,
     price: price,
     total: total,
     date: date.toISOString(),
     branch: saleBranch
   });
-  product.stock[saleBranch] -= quantity;
-  addEvent('sale', 'Sale recorded: ' + product.name, quantity + ' units · ' + money(total), saleBranch);
+  product.stock[saleBranch] = 0;
+  addEvent('sale', 'Sale recorded: ' + product.name, 'IMEI ' + product.imei + ' · ' + money(total), saleBranch);
   if (await saveData()) {
     document.getElementById('sale-form').reset();
     document.getElementById('sale-branch').value = saleBranch;

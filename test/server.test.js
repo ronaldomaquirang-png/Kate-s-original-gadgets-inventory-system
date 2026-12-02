@@ -10,10 +10,11 @@ const initialData = {
     id: 'product-1',
     name: 'Phone',
     category: 'Phones',
+    imei: '111111111111111',
     price: 100,
     reorder: 2,
     specifications: { brand: 'Apple', model: 'Phone', variant: '128GB', ram: '8GB', color: 'Black' },
-    stock: { North: 5, South: 20 }
+    stock: { North: 1, South: 0 }
   }],
   events: [],
   sales: [],
@@ -203,7 +204,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     headers: { Cookie: managerLogin.cookie }
   });
   const managerData = await managerDataResponse.json();
-  assert.deepEqual(managerData.data.products[0].stock, { North: 5 });
+  assert.deepEqual(managerData.data.products[0].stock, { North: 1 });
   const managerAccountsResponse = await fetch(context.baseUrl + '/api/users', {
     headers: { Cookie: managerLogin.cookie }
   });
@@ -222,7 +223,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     headers: { Cookie: staffLogin.cookie }
   });
   const staffState = await staffDataResponse.json();
-  assert.deepEqual(staffState.data.products[0].stock, { North: 5 });
+  assert.deepEqual(staffState.data.products[0].stock, { North: 1 });
   assert.deepEqual(staffState.data.branchAddresses, { North: '1 Main St' });
 
   const sale = {
@@ -230,6 +231,8 @@ test('login protects pages and exposes only the assigned branch to staff', async
     productId: 'product-1',
     productName: 'Phone',
     category: 'Phones',
+    condition: 'Brand New',
+    imei: '111111111111111',
     soldBy: 'North Staff',
     quantity: 1,
     price: 100,
@@ -238,7 +241,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     branch: 'North'
   };
   staffState.data.sales.unshift(sale);
-  staffState.data.products[0].stock.North = 4;
+  staffState.data.products[0].stock.North = 0;
   staffState.data.events.unshift({
     id: 'event-1',
     type: 'sale',
@@ -260,8 +263,8 @@ test('login protects pages and exposes only the assigned branch to staff', async
     headers: { Cookie: admin.cookie }
   });
   const adminState = await adminDataResponse.json();
-  assert.equal(adminState.data.products[0].stock.North, 4);
-  assert.equal(adminState.data.products[0].stock.South, 20);
+  assert.equal(adminState.data.products[0].stock.North, 0);
+  assert.equal(adminState.data.products[0].stock.South, 0);
   assert.equal(adminState.data.sales[0].soldBy, 'North Staff');
 
   const renamedData = adminState.data;
@@ -284,7 +287,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
     headers: { Cookie: staffLogin.cookie }
   });
   const renamedStaffState = await renamedStaffResponse.json();
-  assert.deepEqual(renamedStaffState.data.products[0].stock, { Uptown: 4 });
+  assert.deepEqual(renamedStaffState.data.products[0].stock, { Uptown: 0 });
 
   const disableResponse = await fetch(context.baseUrl + '/api/users/' + createdStaff.user.id, {
     method: 'PATCH',
@@ -311,4 +314,48 @@ test('login protects pages and exposes only the assigned branch to staff', async
   assert.equal(usersResult.users.some(function (account) {
     return account.id === createdStaff.user.id;
   }), false);
+});
+
+test('admin inventory writes require one unique IMEI per new phone', async function (t) {
+  const context = await startTestServer();
+  t.after(async function () {
+    await new Promise(function (resolve, reject) {
+      context.server.close(function (error) { if (error) reject(error); else resolve(); });
+    });
+    context.server.database.close();
+  });
+
+  const admin = await signIn(context, 'admin@example.com', 'admin-password-123');
+  const stateResponse = await fetch(context.baseUrl + '/api/data', {
+    headers: { Cookie: admin.cookie }
+  });
+  const state = await stateResponse.json();
+  const newPhone = Object.assign({}, state.data.products[0], {
+    id: 'product-2',
+    imei: '111111111111111',
+    stock: { North: 1, South: 0 }
+  });
+  state.data.products.push(newPhone);
+
+  const duplicateResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: state.revision, data: state.data })
+  });
+  assert.equal(duplicateResponse.status, 400);
+  assert.match((await duplicateResponse.json()).error, /IMEIs must be unique/);
+
+  state.data.products[1].imei = '222222222222222';
+  const saveResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: state.revision, data: state.data })
+  });
+  assert.equal(saveResponse.status, 200);
+  const saved = await saveResponse.json();
+  assert.equal(saved.data.products[1].stock.North, 1);
 });

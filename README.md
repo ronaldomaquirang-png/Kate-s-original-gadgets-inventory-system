@@ -44,6 +44,8 @@ Requirements: Node.js 24.12 or newer.
 
 The SQLite database is created at `data/inventory.sqlite` by default and is excluded from Git. Set `DATABASE_PATH` to choose another location. An administrator can add branches, enter their store addresses, create email/password accounts, assign staff and branch managers to branches, and manage accounts from **User accounts**. Branch managers have the same branch-scoped permissions as staff.
 
+Each phone is tracked as an individual inventory entry with one unique 15-digit IMEI. Sales, transfers, and supplier restocks record the specific IMEI; staff and branch managers can receive phones but cannot add products from the dashboard. Refurbished is not an available condition. Existing quantity-only stock is cleared when inventory is normalized because its IMEIs cannot be inferred; enter each phone's real IMEI before returning it to stock. Historical sales and transfer records remain available.
+
 At startup, the server copies the configured SQLite inventory into Firestore only if the Firestore state document does not already exist. Existing Firestore data is never overwritten by startup migration. Existing non-admin SQLite accounts do not contain Firebase identities; recreate those accounts from **User accounts** with their email addresses. The first administrator can also import existing browser records during their first sign-in if Firestore is empty and the records are available in that browser's local storage.
 
 Inventory state is currently stored in one Firestore document and writes are rejected once it approaches Firestore's 1 MiB document limit. This is appropriate for small inventories, not an unlimited or high-volume deployment.

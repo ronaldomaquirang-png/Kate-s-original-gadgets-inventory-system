@@ -67,7 +67,7 @@ function renderAnalytics() {
       '</td><td>' + escapeHtml(sale.branch) + '</td><td>' + escapeHtml(sale.productName) +
       '</td><td>' + escapeHtml(sale.condition || sale.category) +
       '</td><td>' + productRegionMarkup(sale.productRegionCode) +
-      '</td><td>' + sale.quantity + '</td><td>' + money(sale.price) +
+      '</td><td>' + escapeHtml(sale.imei || '—') + '</td><td>' + money(sale.price) +
       '</td><td>' + money(sale.total) + '</td></tr>';
   }).join('');
   document.getElementById('analytics-sales-empty').hidden = sales.length > 0;

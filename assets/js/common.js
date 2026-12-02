@@ -98,16 +98,19 @@ function loadData() {
       });
       saved.products.forEach(function (product) {
         if (!product.stock || typeof product.stock !== 'object') product.stock = {};
+        if (typeof product.imei !== 'string') {
+          product.imei = '';
+          Object.keys(product.stock).forEach(function (branch) { product.stock[branch] = 0; });
+        }
         savedBranches.forEach(function (branch) {
           if (typeof product.stock[branch] !== 'number') product.stock[branch] = 0;
         });
-        if (!['Brand New', 'Refurbished', 'Secondhand'].includes(product.condition)) {
+        if (!['Brand New', 'Secondhand'].includes(product.condition)) {
           product.condition = 'Brand New';
         }
         const savedConditionPrices = product.conditionPrices || {};
         product.conditionPrices = {
           'Brand New': Number(savedConditionPrices['Brand New'] ?? product.price ?? 0),
-          'Refurbished': Number(savedConditionPrices['Refurbished'] ?? product.price ?? 0),
           'Secondhand': Number(savedConditionPrices['Secondhand'] ?? product.price ?? 0)
         };
         const savedSpecifications = product.specifications && typeof product.specifications === 'object' &&
@@ -226,7 +229,7 @@ function escapeHtml(value) {
 }
 
 function currentQuantity(product, branchName) {
-  return Number(product.stock[branchName || currentBranch] || 0);
+  return Number((product.stock || {})[branchName || currentBranch] || 0);
 }
 
 function addEvent(type, title, detail, branchName) {
@@ -496,6 +499,7 @@ branchForm.addEventListener('submit', async function (event) {
     data.branchAddresses[name] = address;
     if (name !== oldName) {
       data.products.forEach(function (product) {
+        product.stock = product.stock || {};
         product.stock[name] = Number(product.stock[oldName] || 0);
         delete product.stock[oldName];
       });
@@ -517,7 +521,10 @@ branchForm.addEventListener('submit', async function (event) {
   } else {
     branches.push(name);
     data.branchAddresses[name] = address;
-    data.products.forEach(function (product) { product.stock[name] = 0; });
+    data.products.forEach(function (product) {
+      product.stock = product.stock || {};
+      product.stock[name] = 0;
+    });
   }
   currentBranch = name;
   localStorage.setItem('katesGadgetsCurrentBranch', currentBranch);

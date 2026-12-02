@@ -14,28 +14,35 @@ function recentSalesByDay() {
 
 function renderDashboard() {
   const products = data.products;
-  const units = products.reduce(function (sum, product) { return sum + currentQuantity(product); }, 0);
-  const lowProducts = products.filter(function (product) {
-    return currentQuantity(product) <= Number(product.reorder);
+  const availableProducts = products.filter(function (product) {
+    return product.imei && currentQuantity(product) > 0;
   });
+  const units = availableProducts.length;
+  const modelKeys = new Set(availableProducts.map(function (product) {
+    const specifications = product.specifications || {};
+    return [product.name, product.category, specifications.brand, specifications.model,
+      specifications.variant, specifications.ram, specifications.color].join('|');
+  }));
+  const productsNeedingImei = currentUser.role === 'admin' ?
+    products.filter(function (product) { return !product.imei; }) : [];
   const today = new Date().toDateString();
   const todaySales = data.sales.filter(function (sale) {
     return sale.branch === currentBranch && new Date(sale.date).toDateString() === today;
   });
 
-  document.getElementById('stat-products').textContent = products.length;
+  document.getElementById('stat-products').textContent = modelKeys.size;
   document.getElementById('stat-units').textContent = units;
-  document.getElementById('stat-low').textContent = lowProducts.length;
+  document.getElementById('stat-low').textContent = productsNeedingImei.length;
   document.getElementById('stat-today').textContent = money(todaySales.reduce(function (sum, sale) {
     return sum + sale.total;
   }, 0));
 
   const lowList = document.getElementById('low-stock-list');
-  lowList.innerHTML = lowProducts.length ? lowProducts.slice(0, 5).map(function (product) {
+  lowList.innerHTML = productsNeedingImei.length ? productsNeedingImei.slice(0, 5).map(function (product) {
     return '<div class="mini-row"><div class="mini-product"><span class="product-tile">◇</span><span><strong>' +
       escapeHtml(product.name) + '</strong><small>' + escapeHtml(product.category) + '</small></span></div><span class="stock-badge">' +
-      currentQuantity(product) + ' left</span></div>';
-  }).join('') : '<div class="list-empty">No low-stock products to show.</div>';
+      'IMEI needed</span></div>';
+  }).join('') : '<div class="list-empty">No phones need an IMEI.</div>';
 
   const events = data.events.filter(function (item) {
     return item.branch === currentBranch;
@@ -53,4 +60,5 @@ function renderDashboard() {
 
 window.addEventListener('branchchange', renderDashboard);
 window.addEventListener('recordschange', renderDashboard);
+document.getElementById('dashboard-add-product').hidden = currentUser.role !== 'admin';
 renderDashboard();

@@ -307,7 +307,29 @@ function handleApi(request, response, url, db, options) {
       }
       let updated;
       if (user.role === 'admin') {
-        updated = normalizeData(body.data);
+        try {
+          updated = normalizeData(body.data);
+        } catch (error) {
+          throw new HttpError(400, error.message);
+        }
+        const previousProducts = new Map(state.data.products.map(function (product) {
+          return [String(product.id), product];
+        }));
+        updated.products.forEach(function (product) {
+          const previous = previousProducts.get(String(product.id));
+          const quantity = Object.keys(product.stock).reduce(function (sum, branch) {
+            return sum + Number(product.stock[branch] || 0);
+          }, 0);
+          if (!previous && (!product.imei || quantity !== 1)) {
+            throw new HttpError(400, 'A new phone must have one unique IMEI and be assigned to one branch.');
+          }
+          if (previous && previous.imei && product.imei !== previous.imei) {
+            throw new HttpError(400, 'A registered IMEI cannot be changed.');
+          }
+          if (previous && !previous.imei && product.imei && quantity !== 1) {
+            throw new HttpError(400, 'An IMEI must be assigned to one branch when registering a phone.');
+          }
+        });
         const previousBranches = state.data.branches;
         const removedBranches = previousBranches.filter(function (branch) { return !updated.branches.includes(branch); });
         const addedBranches = updated.branches.filter(function (branch) { return !previousBranches.includes(branch); });
@@ -315,7 +337,11 @@ function handleApi(request, response, url, db, options) {
           throw new HttpError(409, 'Branches cannot be removed. Rename one branch at a time instead.');
         }
       } else {
-        updated = normalizeData(mergeStaffData(state.data, body.data, user));
+        try {
+          updated = normalizeData(mergeStaffData(state.data, body.data, user));
+        } catch (error) {
+          throw new HttpError(400, error.message);
+        }
       }
       const previousSaleIds = new Set(state.data.sales.map(function (sale) { return String(sale.id); }));
       const serverSaleTime = new Date().toISOString();
@@ -328,7 +354,7 @@ function handleApi(request, response, url, db, options) {
             throw new HttpError(400, 'Sale details do not match the selected product.');
           }
           const condition = String(sale.condition || 'Brand New');
-          if (!['Brand New', 'Refurbished', 'Secondhand'].includes(condition)) {
+          if (!['Brand New', 'Secondhand'].includes(condition)) {
             throw new HttpError(400, 'Sale has an invalid product condition.');
           }
           if (condition !== (product.condition || 'Brand New')) {

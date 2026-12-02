@@ -1,11 +1,14 @@
 function fillTransferProducts() {
   const select = document.getElementById('transfer-product');
   const selectedProduct = select.value;
-  select.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+  const availableProducts = data.products.filter(function (product) {
+    return product.imei && currentQuantity(product, currentBranch) === 1;
+  });
+  select.innerHTML = '<option value="">Select an available phone</option>' + availableProducts.map(function (product) {
     return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
-      ' (' + currentQuantity(product, currentBranch) + ' on hand)</option>';
+      ' · IMEI ' + escapeHtml(product.imei) + '</option>';
   }).join('');
-  if (data.products.some(function (product) { return product.id === selectedProduct; })) {
+  if (availableProducts.some(function (product) { return product.id === selectedProduct; })) {
     select.value = selectedProduct;
   }
 }
@@ -24,11 +27,12 @@ function fillRequestSources() {
 function fillRequestProducts() {
   const select = document.getElementById('request-product');
   const selectedProduct = select.value;
-  select.innerHTML = '<option value="">Select a product</option>' + data.products.map(function (product) {
+  const requestableProducts = data.products.filter(function (product) { return Boolean(product.imei); });
+  select.innerHTML = '<option value="">Select a phone</option>' + requestableProducts.map(function (product) {
     return '<option value="' + escapeHtml(product.id) + '">' + escapeHtml(product.name) +
-      ' (source availability confirmed when dispatched)</option>';
+      ' · IMEI ' + escapeHtml(product.imei) + ' (source availability confirmed when dispatched)</option>';
   }).join('');
-  if (data.products.some(function (product) { return product.id === selectedProduct; })) {
+  if (requestableProducts.some(function (product) { return product.id === selectedProduct; })) {
     select.value = selectedProduct;
   }
 }
@@ -48,38 +52,34 @@ document.getElementById('transfer-form').addEventListener('submit', async functi
     return item.id === document.getElementById('transfer-product').value;
   });
   const destination = document.getElementById('transfer-to').value;
-  const quantity = Number(document.getElementById('transfer-quantity').value);
   const transferredBy = document.getElementById('transfer-by').value.trim();
   const note = document.getElementById('transfer-note').value.trim();
   const message = document.getElementById('transfer-message');
   message.className = 'form-message';
   if (!currentBranch) { message.textContent = 'Add your actual branch location first.'; return; }
-  if (!product) { message.textContent = 'Choose a product first.'; return; }
+  if (!product || !product.imei) { message.textContent = 'Choose an available phone first.'; return; }
   if (!branches.includes(destination) || destination === currentBranch) {
     message.textContent = 'Choose a different destination branch.';
     return;
   }
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    message.textContent = 'Quantity must be a whole number above zero.';
-    return;
-  }
-  if (quantity > currentQuantity(product)) {
-    message.textContent = 'Not enough stock at this branch (' + currentQuantity(product) + ' available).';
+  if (currentQuantity(product, currentBranch) !== 1) {
+    message.textContent = 'That IMEI is no longer available at this branch.';
     return;
   }
   if (!transferredBy) { message.textContent = 'Enter who is sending this transfer.'; return; }
 
   const now = new Date().toISOString();
-  product.stock[currentBranch] -= quantity;
+  product.stock[currentBranch] = 0;
   data.transfers.unshift({
     id: makeId(),
     kind: 'direct',
     status: 'outgoing',
     productId: product.id,
     productName: product.name,
+    imei: product.imei,
     fromBranch: currentBranch,
     toBranch: destination,
-    quantity: quantity,
+    quantity: 1,
     note: note,
     requestedBy: '',
     transferredBy: transferredBy,
@@ -89,11 +89,11 @@ document.getElementById('transfer-form').addEventListener('submit', async functi
     receivedAt: ''
   });
   addEvent('transfer', 'Transfer sent: ' + product.name,
-    quantity + ' units sent to ' + destination + ' by ' + transferredBy + (note ? ' · ' + note : ''), currentBranch);
+    'IMEI ' + product.imei + ' sent to ' + destination + ' by ' + transferredBy + (note ? ' · ' + note : ''), currentBranch);
   if (await saveData()) {
     document.getElementById('transfer-form').reset();
     renderTransferPage();
-    message.textContent = 'Transfer is outgoing. The destination branch can receive it from Transfer tracking.';
+    message.textContent = 'Phone is outgoing. The destination branch can confirm receipt from Transfer tracking.';
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
@@ -105,22 +105,17 @@ document.getElementById('transfer-request-form').addEventListener('submit', asyn
   const product = data.products.find(function (item) {
     return item.id === document.getElementById('request-product').value;
   });
-  const quantity = Number(document.getElementById('request-quantity').value);
   const requestedBy = document.getElementById('request-by').value.trim();
   const note = document.getElementById('request-note').value.trim();
   const message = document.getElementById('request-message');
   message.className = 'form-message';
   if (!currentBranch) { message.textContent = 'Add your actual branch location first.'; return; }
   if (!branches.includes(source) || source === currentBranch) {
-    message.textContent = 'Choose another branch to request stock from.';
+    message.textContent = 'Choose another branch to request from.';
     return;
   }
-  if (!product) { message.textContent = 'Choose a product first.'; return; }
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    message.textContent = 'Quantity must be a whole number above zero.';
-    return;
-  }
-  if (!requestedBy) { message.textContent = 'Enter who is requesting this stock.'; return; }
+  if (!product || !product.imei) { message.textContent = 'Choose a phone to request.'; return; }
+  if (!requestedBy) { message.textContent = 'Enter who is requesting this phone.'; return; }
 
   const now = new Date().toISOString();
   data.transfers.unshift({
@@ -129,9 +124,10 @@ document.getElementById('transfer-request-form').addEventListener('submit', asyn
     status: 'pending',
     productId: product.id,
     productName: product.name,
+    imei: product.imei,
     fromBranch: source,
     toBranch: currentBranch,
-    quantity: quantity,
+    quantity: 1,
     note: note,
     requestedBy: requestedBy,
     transferredBy: '',
@@ -140,12 +136,13 @@ document.getElementById('transfer-request-form').addEventListener('submit', asyn
     dispatchedAt: '',
     receivedAt: ''
   });
-  addEvent('transfer', 'Stock requested: ' + product.name,
-    quantity + ' units requested from ' + source + ' by ' + requestedBy + (note ? ' · ' + note : ''), currentBranch);
+  addEvent('transfer', 'Phone requested: ' + product.name,
+    'IMEI ' + product.imei + ' requested from ' + source + ' by ' + requestedBy +
+      (note ? ' · ' + note : ''), currentBranch);
   if (await saveData()) {
     document.getElementById('transfer-request-form').reset();
     renderTransferPage();
-    message.textContent = 'Request saved as pending. The source branch can dispatch it from Transfer tracking.';
+    message.textContent = 'Request saved as pending. The source branch can dispatch the requested phone.';
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
