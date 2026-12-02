@@ -25,7 +25,7 @@ The application uses Firebase Authentication for email/password sign-in and Clou
 
 ## Run locally
 
-Requirements: Node.js 22.13 or newer.
+Requirements: Node.js 24.12 or newer.
 
 1. Install dependencies with `npm install`.
 2. Create the first administrator from an interactive terminal:
