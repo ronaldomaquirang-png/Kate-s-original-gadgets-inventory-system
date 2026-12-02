@@ -61,6 +61,21 @@ test('legacy quantity-only inventory is cleared and IMEIs must be unique', funct
   assert.throws(function () { normalizeData(duplicate); }, /IMEIs must be unique/);
 });
 
+test('legacy sales, transfers, and restocks without IMEIs remain readable', function () {
+  const input = fixture();
+  input.sales.push({ id: 'legacy-sale', productId: 'product-1', quantity: 1 });
+  input.transfers.push({ id: 'legacy-transfer', productId: 'product-1', quantity: 1 });
+  input.receipts.push({ id: 'legacy-receipt', productId: 'product-1', quantity: 1 });
+
+  const normalized = normalizeData(input);
+  assert.deepEqual(normalized.sales[0].imeis, []);
+  assert.deepEqual(normalized.transfers[0].imeis, []);
+  assert.deepEqual(normalized.receipts[0].imeis, []);
+
+  input.sales[0].imeis = ['not-an-imei'];
+  assert.throws(function () { normalizeData(input); }, /15-digit IMEIs/);
+});
+
 test('custom catalog entries and legacy non-IMEI devices are retained', function () {
   const input = fixture();
   input.categories = ['Audio', 'audio'];

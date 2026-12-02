@@ -194,14 +194,10 @@ function normalizeData(input) {
       if (!isRecord(item)) throw new Error('Invalid record in ' + name + '.');
       const normalizedItem = clone(item);
       if (['sales', 'transfers', 'receipts'].includes(name)) {
-        const relatedProduct = products.find(function (product) {
-          return String(product.id) === String(item.productId);
-        });
         const recordImeis = Array.isArray(item.imeis) ? item.imeis.slice() :
           (item.imei ? [item.imei] : []);
         normalizedItem.imeis = recordImeis.map(function (imei) { return String(imei || '').trim(); });
-        if ((normalizedItem.imeis.length === 0 && (!relatedProduct || relatedProduct.usesImei)) ||
-            normalizedItem.imeis.length > 2 ||
+        if (normalizedItem.imeis.length > 2 ||
             normalizedItem.imeis.some(function (imei) { return !/^\d{15}$/.test(imei); }) ||
             new Set(normalizedItem.imeis).size !== normalizedItem.imeis.length) {
           throw new Error('Sale, transfer, and restock records must have one or two different 15-digit IMEIs.');
