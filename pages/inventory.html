@@ -50,15 +50,14 @@
               </div>
               <div class="tool-row">
                 <label class="search-box"><span>⌕</span><input id="inventory-search" type="search" placeholder="Search products..." aria-label="Search products"></label>
-                <select id="stock-filter" class="filter-select" aria-label="Filter by stock status"><option value="all">All products</option><option value="in">In stock</option><option value="out">Out of stock</option></select>
               </div>
             </div>
             <article class="panel table-panel">
               <div class="panel-heading">
                 <div>
                   <h2>Products <span class="count-pill" id="inventory-count">0</span></h2>
-                  <p class="muted inventory-branch-control">Quantities shown for
-                    <select id="inventory-branch-select" class="filter-select" aria-label="Choose branch for inventory quantities"></select>
+                  <p class="muted inventory-branch-control">Products available at
+                    <select id="inventory-branch-select" class="filter-select" aria-label="Choose branch for available inventory"></select>
                   </p>
                 </div>
               </div>
@@ -70,8 +69,6 @@
                       <th>CATEGORY</th>
                       <th>IMEI / ITEM ID</th>
                       <th>PRICE</th>
-                      <th>ON HAND</th>
-                      <th>STATUS</th>
                       <th><span class="sr-only">Actions</span></th>
                     </tr>
                   </thead>
@@ -80,9 +77,9 @@
               </div>
               <div id="inventory-empty" class="empty-state">
                 <span class="empty-icon">▤</span>
-                <h3>No products yet</h3>
-                <p>Add a product to start managing your inventory.</p>
-                <button class="button button-outline" id="empty-add-product">Add your first product</button>
+                <h3>No products in stock</h3>
+                <p>Products appear here when they are added or transferred into this branch.</p>
+                <button class="button button-outline" id="empty-add-product">Add a product</button>
               </div>
             </article>
           </section>

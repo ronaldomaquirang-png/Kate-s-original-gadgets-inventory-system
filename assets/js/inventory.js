@@ -17,17 +17,9 @@ function fillInventoryBranches(preferredBranch) {
   document.getElementById('empty-add-product').hidden = currentUser.role !== 'admin';
 }
 
-function getStockStatus(product, branchName) {
-  const available = (!product.usesImei || recordImeis(product).length > 0) &&
-    currentQuantity(product, branchName) > 0;
-  return available ? { text: 'In stock', className: 'status-ok' } :
-    { text: 'Out of stock', className: 'status-out' };
-}
-
 function renderInventory() {
   const displayedBranch = inventoryBranchSelect.value || currentBranch;
   const search = document.getElementById('inventory-search').value.trim().toLowerCase();
-  const stockFilter = document.getElementById('stock-filter').value;
   const categories = ['All'].concat(getCategories());
   if (!categories.includes(selectedCategory)) selectedCategory = 'All';
   document.getElementById('category-list').innerHTML = categories.map(function (category) {
@@ -35,8 +27,11 @@ function renderInventory() {
       '" data-category="' + escapeHtml(category) + '">' + escapeHtml(category) + '</button>';
   }).join('');
 
-  const products = data.products.filter(function (product) {
-    const status = getStockStatus(product, displayedBranch);
+  const availableProducts = data.products.filter(function (product) {
+    return (!product.usesImei || recordImeis(product).length > 0) &&
+      currentQuantity(product, displayedBranch) > 0;
+  });
+  const products = availableProducts.filter(function (product) {
     const specificationText = Object.keys(product.specifications || {}).map(function (field) {
       return product.specifications[field];
     }).join(' ').toLowerCase();
@@ -46,10 +41,7 @@ function renderInventory() {
       conditionLabel(product.condition).toLowerCase().includes(search) ||
       specificationText.includes(search);
     const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
-    const matchesStock = stockFilter === 'all' ||
-      (stockFilter === 'in' && status.text === 'In stock') ||
-      (stockFilter === 'out' && status.text === 'Out of stock');
-    return matchesText && matchesCategory && matchesStock;
+    return matchesText && matchesCategory;
   });
 
   document.getElementById('inventory-count').textContent = products.length;
@@ -57,7 +49,6 @@ function renderInventory() {
   const table = document.getElementById('inventory-table');
   const empty = document.getElementById('inventory-empty');
   body.innerHTML = products.map(function (product) {
-    const status = getStockStatus(product, displayedBranch);
     const specificationLabels = {
       brand: 'Brand',
       model: 'Model',
@@ -86,14 +77,12 @@ function renderInventory() {
       specificationRows + '</dl></details>' : '') +
       '</div></div></td><td>' + escapeHtml(product.category) + '</td><td>' +
       escapeHtml(product.usesImei ? (formatImeis(product) || 'IMEI needed') : productIdentifierText(product)) +
-      '</td><td>' + money(product.price) + '</td><td>' + currentQuantity(product, displayedBranch) +
-      '</td><td><span class="status-pill ' + status.className + '">' + status.text +
-      '</span></td><td>' + actions + '</td></tr>';
+      '</td><td>' + money(product.price) + '</td><td>' + actions + '</td></tr>';
   }).join('');
-  empty.hidden = data.products.length > 0;
-  table.hidden = products.length === 0;
-  if (data.products.length > 0 && products.length === 0) {
-    body.innerHTML = '<tr><td colspan="7" class="empty-inline">No products match these filters.</td></tr>';
+  empty.hidden = availableProducts.length > 0;
+  table.hidden = availableProducts.length === 0;
+  if (availableProducts.length > 0 && products.length === 0) {
+    body.innerHTML = '<tr><td colspan="5" class="empty-inline">No products match these filters.</td></tr>';
     table.hidden = false;
   }
 }
@@ -352,7 +341,6 @@ document.getElementById('category-list').addEventListener('click', function (eve
   renderInventory();
 });
 document.getElementById('inventory-search').addEventListener('input', renderInventory);
-document.getElementById('stock-filter').addEventListener('change', renderInventory);
 inventoryBranchSelect.addEventListener('change', renderInventory);
 window.addEventListener('branchchange', function () {
   fillInventoryBranches(currentBranch);

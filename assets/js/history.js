@@ -1,9 +1,10 @@
 function renderHistory() {
   const search = document.getElementById('history-search').value.trim().toLowerCase();
   const type = document.getElementById('history-type').value;
+  const historyBranch = isBranchScopedRole(currentUser.role) ? currentUser.branch : currentBranch;
   const items = data.events.filter(function (item) {
     const text = (item.title + ' ' + item.detail + ' ' + item.branch).toLowerCase();
-    return item.branch === currentBranch && text.includes(search) &&
+    return item.branch === historyBranch && text.includes(search) &&
       (type === 'all' || item.type === type);
   });
   const symbols = { product: '＋', stock: '▤', transfer: '⇄', sale: '₱', delete: '×' };

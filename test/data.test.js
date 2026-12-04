@@ -30,6 +30,19 @@ function fixture() {
 
 const staff = { id: 'staff-1', displayName: 'Alex Staff', role: 'staff', branch: 'North' };
 
+test('staff and branch managers only receive history for their assigned branch', function () {
+  const current = fixture();
+  current.events = [
+    { id: 'north-event', branch: 'North' },
+    { id: 'south-event', branch: 'South' }
+  ];
+
+  [staff, { id: 'manager-1', role: 'branch_manager', branch: 'North' }].forEach(function (user) {
+    const projected = projectDataForUser(current, user);
+    assert.deepEqual(projected.events, [{ id: 'north-event', branch: 'North' }]);
+  });
+});
+
 test('product region codes are retained and validated', function () {
   const input = fixture();
   input.products[0].regionCode = 'LL/A';
