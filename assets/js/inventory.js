@@ -120,7 +120,7 @@ function productBranch(product) {
   if (product) {
     return branches.find(function (branch) { return currentQuantity(product, branch) === 1; }) || currentBranch;
   }
-  return currentBranch;
+  return inventoryBranchSelect.value || currentBranch;
 }
 
 function openProductModal(product) {
@@ -305,6 +305,7 @@ productForm.addEventListener('submit', async function (event) {
   if (await saveData()) {
     closeProductModal();
     fillSharedControls();
+    if (!editId) fillInventoryBranches(branchName);
     fillCatalogOptions('product-categories', getCategories());
     fillCatalogOptions('product-brands', getBrands());
     renderInventory();
