@@ -421,9 +421,33 @@ h1 {
   margin-top: 16px;
 }
 
-.chart-interaction-hint {
+.chart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
   margin-top: 8px;
+  color: #89877f;
   font-size: 9px;
+}
+
+.chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chart-legend-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.chart-legend-mark.brand-new {
+  background: #e94d98;
+}
+
+.chart-legend-mark.secondhand {
+  background: #8e72d9;
 }
 
 .chart-wrap canvas {

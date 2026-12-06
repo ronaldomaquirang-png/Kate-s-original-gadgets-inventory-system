@@ -110,20 +110,23 @@
               <article class="panel chart-panel">
                 <div class="panel-heading">
                   <div>
-                    <h2 id="analytics-chart-title">Daily sales</h2>
-                    <p class="muted" id="analytics-chart-description">Revenue by day · All recorded sales</p>
+                    <h2 id="analytics-chart-title">Daily units sold</h2>
+                    <p class="muted" id="analytics-chart-description">Units sold by condition · All recorded sales</p>
                   </div>
                   <span class="record-tag">RECORDED SALES</span>
                 </div>
                 <div class="chart-wrap analytics-chart-wrap">
-                  <canvas id="analytics-chart" aria-label="Revenue comparison chart by branch"></canvas>
+                  <canvas id="analytics-chart" aria-label="Units sold by condition"></canvas>
                   <div id="analytics-chart-empty" class="chart-empty">
                     No recorded sales.
                     <br>
                     Record sales to build your history.
                   </div>
                 </div>
-                <p class="muted chart-interaction-hint">Select a bar to see the products and IMEIs sold during that period below.</p>
+                <div class="chart-legend" aria-label="Product condition">
+                  <span><i class="chart-legend-mark brand-new"></i>Brand New</span>
+                  <span><i class="chart-legend-mark secondhand"></i>Secondhand</span>
+                </div>
               </article>
               <article class="panel">
                 <div class="panel-heading">

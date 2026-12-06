@@ -365,11 +365,22 @@ function dateKey(date) {
   return year + '-' + month + '-' + day;
 }
 
-function drawSalesChart(canvasId, emptyId, values, onBarClick) {
+function drawSalesChart(canvasId, emptyId, values, onBarClick, options) {
   const canvas = document.getElementById(canvasId);
   const empty = document.getElementById(emptyId);
-  const hasSales = values.some(function (item) {
-    return Number(item.value) > 0 || Number(item.count) > 0;
+  const chartOptions = options || {};
+  const plottedValues = [];
+  values.forEach(function (item) {
+    const series = Array.isArray(item.series) && item.series.length ? item.series : [item];
+    series.forEach(function (entry) {
+      plottedValues.push({
+        value: Number(entry.value) || 0,
+        count: Number(entry.count) || 0
+      });
+    });
+  });
+  const hasSales = plottedValues.some(function (item) {
+    return item.value > 0 || item.count > 0;
   });
   empty.hidden = hasSales;
   canvas.hidden = !hasSales;
@@ -391,10 +402,9 @@ function drawSalesChart(canvasId, emptyId, values, onBarClick) {
   const left = 48, right = 8, top = 14, bottom = 25;
   const chartWidth = width - left - right;
   const chartHeight = height - top - bottom;
-  const maxValue = Math.max.apply(null, values.map(function (item) {
-    return Number(item.value) || 0;
-  }));
-  const max = (maxValue || 1) * 1.2;
+  const maxValue = Math.max.apply(null, plottedValues.map(function (item) { return item.value; }));
+  const max = chartOptions.valueType === 'units' ?
+    Math.max(1, Math.ceil(maxValue)) : (maxValue || 1) * 1.2;
   const selectableBars = [];
   context.font = '12px Segoe UI';
   context.textAlign = 'right';
@@ -407,35 +417,45 @@ function drawSalesChart(canvasId, emptyId, values, onBarClick) {
     context.lineTo(width - right, y);
     context.stroke();
     context.fillStyle = '#ae7e96';
-    context.fillText('₱' + Math.round(max * (3 - line) / 3), left - 7, y);
+    const axisValue = max * (3 - line) / 3;
+    context.fillText(chartOptions.valueType === 'units' ?
+      String(Math.round(axisValue)) : '₱' + Math.round(axisValue), left - 7, y);
   }
 
   const step = chartWidth / values.length;
   values.forEach(function (item, index) {
-    const barWidth = Math.min(24, step * .48);
-    const barHeight = item.value > 0 ? item.value / max * chartHeight :
-      (item.count > 0 ? 2 : 0);
-    const x = left + index * step + (step - barWidth) / 2;
-    const y = top + chartHeight - barHeight;
-    context.fillStyle = '#e94d98';
-    context.beginPath();
-    if (context.roundRect) context.roundRect(x, y, barWidth, barHeight, [4, 4, 0, 0]);
-    else context.rect(x, y, barWidth, barHeight);
-    context.fill();
+    const series = Array.isArray(item.series) && item.series.length ? item.series : [item];
+    const slotWidth = step / series.length;
+    series.forEach(function (entry, seriesIndex) {
+      const value = Number(entry.value) || 0;
+      const count = Number(entry.count) || 0;
+      const barWidth = Math.min(24, slotWidth * .6);
+      const barHeight = value > 0 ? value / max * chartHeight : (count > 0 ? 2 : 0);
+      const slotX = left + index * step + seriesIndex * slotWidth;
+      const x = slotX + (slotWidth - barWidth) / 2;
+      const y = top + chartHeight - barHeight;
+      context.fillStyle = entry.color || '#e94d98';
+      context.beginPath();
+      if (context.roundRect) context.roundRect(x, y, barWidth, barHeight, [4, 4, 0, 0]);
+      else context.rect(x, y, barWidth, barHeight);
+      context.fill();
+      if (value > 0 || count > 0) {
+        selectableBars.push({
+          x: slotX,
+          y: top,
+          width: slotWidth,
+          height: chartHeight,
+          item: item,
+          series: entry
+        });
+      }
+    });
+
     context.fillStyle = '#a77790';
     context.textAlign = 'center';
     context.textBaseline = 'top';
     const label = item.label.length > 12 ? item.label.slice(0, 11) + '…' : item.label;
-    context.fillText(label, x + barWidth / 2, height - 17);
-    if (item.count > 0 || item.value > 0) {
-      selectableBars.push({
-        x: left + index * step,
-        y: top,
-        width: step,
-        height: chartHeight,
-        item: item
-      });
-    }
+    context.fillText(label, left + index * step + step / 2, height - 17);
   });
   if (typeof onBarClick === 'function') {
     canvas.style.cursor = 'pointer';
@@ -448,7 +468,7 @@ function drawSalesChart(canvasId, emptyId, values, onBarClick) {
         return x >= item.x && x <= item.x + item.width &&
           y >= item.y && y <= item.y + item.height;
       });
-      if (bar) onBarClick(bar.item);
+      if (bar) onBarClick(bar.item, bar.series);
     };
   } else {
     canvas.style.cursor = '';
