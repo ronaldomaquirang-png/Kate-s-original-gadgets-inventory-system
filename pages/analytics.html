@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kate's Original Gadgets | Sales analytics</title>
-    <link rel="stylesheet" href="../assets/css/analytics.css?v=region-codes">
+    <link rel="stylesheet" href="../assets/css/analytics.css?v=product-sales-detail">
   </head>
   <body data-page="analytics">
     <div class="app">
@@ -67,7 +67,21 @@
                 <option value="weekly">Weeks</option>
                 <option value="monthly">Months</option>
               </select></label>
+              <label class="analytics-control">Date period<select id="analytics-period-mode">
+                <option value="daily">Daily</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+                <option value="custom">Custom Date Range</option>
+              </select></label>
+              <label class="analytics-control" id="analytics-day-control">Selected day
+                <input id="analytics-selected-day" type="date">
+              </label>
+              <div class="date-fields analytics-range-controls" id="analytics-range-controls" hidden="">
+                <label>From<input id="analytics-range-start" type="date"></label>
+                <label>To<input id="analytics-range-end" type="date"></label>
+              </div>
             </article>
+            <p class="analytics-date-error" id="analytics-date-error" role="alert" hidden=""></p>
             <div class="stat-grid analytics-stats">
               <article class="stat-card">
                 <div class="stat-top">
@@ -122,6 +136,7 @@
                     <br>
                     Record sales to build your history.
                   </div>
+                  <div id="analytics-chart-tooltip" class="chart-tooltip" role="tooltip" hidden=""></div>
                 </div>
                 <div class="chart-legend" aria-label="Product condition">
                   <span><i class="chart-legend-mark brand-new"></i>Brand New</span>
@@ -151,14 +166,18 @@
                 <table id="analytics-sales-table">
                   <thead>
                     <tr>
-                      <th>DATE</th>
+                      <th>TRANSACTION ID</th>
+                      <th>PHONE MODEL</th>
+                      <th>IMEI / SERIAL</th>
+                      <th>BRAND</th>
+                      <th>SPECIFICATIONS</th>
+                      <th>CONDITION</th>
+                      <th>QUANTITY</th>
+                      <th>SELLING PRICE</th>
+                      <th>TOTAL AMOUNT</th>
+                      <th>DATE AND TIME</th>
                       <th>BRANCH</th>
-                      <th>PRODUCT</th>
-                      <th>PRODUCT TYPE</th>
-                      <th>REGION</th>
-                      <th>IMEI</th>
-                      <th>UNIT PRICE</th>
-                      <th>TOTAL</th>
+                      <th>RECORDED BY</th>
                     </tr>
                   </thead>
                   <tbody id="analytics-sales-body"></tbody>
@@ -195,7 +214,7 @@
         </form>
       </section>
     </div>
-    <script src="../assets/js/common.js?v=unified-products"></script>
-    <script src="../assets/js/analytics.js?v=unified-products"></script>
+    <script src="../assets/js/common.js?v=product-sales-detail"></script>
+    <script src="../assets/js/analytics.js?v=product-sales-detail"></script>
   </body>
 </html>

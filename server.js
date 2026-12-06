@@ -452,6 +452,11 @@ function handleApi(request, response, url, db, options) {
           throw new HttpError(400, 'Sale condition does not match the product condition.');
         }
         sale.productRegionCode = product.regionCode || '';
+        sale.productSnapshot = {
+          name: product.name,
+          category: product.category,
+          specifications: Object.assign({}, product.specifications || {})
+        };
         const catalogPrice = Number(product.conditionPrices ? product.conditionPrices[condition] : product.price);
         sale.price = catalogPrice;
         sale.total = Number(catalogPrice.toFixed(2));

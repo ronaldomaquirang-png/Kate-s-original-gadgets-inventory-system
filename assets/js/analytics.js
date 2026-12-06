@@ -1,44 +1,98 @@
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-let selectedChartBucket = null;
+let selectedProductGroupKey = null;
 let selectedChartCondition = null;
 
-function saleCondition(sale) {
-  return sale.condition === 'Secondhand' ? 'Secondhand' : 'Brand New';
+function saleCondition(sale, product) {
+  const condition = sale.condition || (product && product.condition) || 'Brand New';
+  return condition === 'Secondhand' ? 'Secondhand' : 'Brand New';
 }
 
-function conditionSeriesFor(sales) {
-  const counts = { 'Brand New': 0, Secondhand: 0 };
-  sales.forEach(function (sale) {
-    counts[saleCondition(sale)] += Number(sale.quantity || 0);
-  });
-  return [
-    {
-      label: 'Brand New',
-      condition: 'Brand New',
-      color: '#e94d98',
-      value: counts['Brand New'],
-      count: counts['Brand New']
-    },
-    {
-      label: 'Secondhand',
-      condition: 'Secondhand',
-      color: '#8e72d9',
-      value: counts.Secondhand,
-      count: counts.Secondhand
-    }
-  ];
+function productKeyPart(value) {
+  return String(value || '').trim().toLocaleLowerCase();
 }
 
-function chartBucket(label, sales, properties) {
-  const series = conditionSeriesFor(sales);
-  const units = series.reduce(function (sum, item) { return sum + item.value; }, 0);
-  return Object.assign({
+function productDetailsForSale(sale, productsById) {
+  const product = productsById.get(String(sale.productId || ''));
+  const snapshot = sale.productSnapshot && typeof sale.productSnapshot === 'object' ?
+    sale.productSnapshot : {};
+  const liveSpecifications = product && product.specifications ? product.specifications : {};
+  const snapshotSpecifications = snapshot.specifications && typeof snapshot.specifications === 'object' ?
+    snapshot.specifications : {};
+  const specifications = Object.assign({}, liveSpecifications, snapshotSpecifications);
+  const model = specifications.model || snapshot.name || sale.productName ||
+    (product && product.name) || 'Not recorded';
+  const brand = specifications.brand || 'Not recorded';
+  const condition = saleCondition(sale, product);
+  const specificationParts = [
+    specifications.variant && 'Variant: ' + specifications.variant,
+    specifications.ram && 'RAM: ' + specifications.ram,
+    specifications.color && 'Color: ' + specifications.color,
+    specifications.countryOfOrigin && 'Origin: ' + specifications.countryOfOrigin,
+    specifications.other && 'Other: ' + specifications.other
+  ].filter(Boolean);
+  const label = (brand === 'Not recorded' ? '' : brand + ' ') + model +
+    (specifications.variant ? ' · ' + specifications.variant : '');
+  const key = JSON.stringify([
+    brand, model, specifications.variant || '', specifications.ram || '',
+    specifications.color || '', specifications.countryOfOrigin || '',
+    specifications.other || ''
+  ].map(productKeyPart));
+  return {
+    key: key,
+    model: model,
+    brand: brand,
+    condition: condition,
+    specifications: specificationParts.join(' · ') || 'Not recorded',
     label: label,
-    value: units,
-    count: units,
-    series: series
-  }, properties);
+    productName: snapshot.name || sale.productName || (product && product.name) || model
+  };
+}
+
+function groupSalesByProduct(sales, productsById) {
+  const groups = new Map();
+  sales.forEach(function (sale) {
+    const details = productDetailsForSale(sale, productsById);
+    let group = groups.get(details.key);
+    if (!group) {
+      group = {
+        key: details.key,
+        label: details.label,
+        details: details,
+        quantities: { 'Brand New': 0, Secondhand: 0 },
+        sales: { 'Brand New': [], Secondhand: [] }
+      };
+      groups.set(details.key, group);
+    }
+    const condition = group.quantities[details.condition] === undefined ? 'Brand New' : details.condition;
+    group.quantities[condition] += Number(sale.quantity || 0);
+    group.sales[condition].push(sale);
+  });
+  return groups;
+}
+
+function localDateValue(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' +
+    String(date.getDate()).padStart(2, '0');
+}
+
+function updateDateModeControls() {
+  const mode = document.getElementById('analytics-period-mode').value;
+  document.getElementById('analytics-day-control').hidden = mode !== 'daily';
+  document.getElementById('analytics-range-controls').hidden = mode !== 'custom';
+}
+
+function dateModeError() {
+  const mode = document.getElementById('analytics-period-mode').value;
+  if (mode === 'daily' && !document.getElementById('analytics-selected-day').value) {
+    return 'Choose a day to view sales.';
+  }
+  if (mode !== 'custom') return '';
+  const start = document.getElementById('analytics-range-start').value;
+  const end = document.getElementById('analytics-range-end').value;
+  if (!start || !end) return 'Choose both a start date and an end date.';
+  if (start > end) return 'The end date must be on or after the start date.';
+  return '';
 }
 
 function fillAnalyticsYears() {
@@ -62,24 +116,48 @@ function getFilteredSales() {
   const selectedYear = document.getElementById('analytics-year').value;
   const selectedMonth = document.getElementById('analytics-month').value;
   const view = document.getElementById('analytics-view').value;
+  const periodMode = document.getElementById('analytics-period-mode').value;
+  const selectedDay = document.getElementById('analytics-selected-day').value;
+  const rangeStart = document.getElementById('analytics-range-start').value;
+  const rangeEnd = document.getElementById('analytics-range-end').value;
+  const invalidRange = Boolean(dateModeError());
   return data.sales.filter(function (sale) {
     const date = new Date(sale.date);
+    if (!Number.isFinite(date.getTime()) || invalidRange) return false;
     const matchesBranch = isBranchScopedRole(currentUser.role) ?
       sale.branch === currentUser.branch :
       (selectedBranch === 'all' || sale.branch === selectedBranch);
     const matchesCategory = selectedCategory === 'all' || sale.category === selectedCategory;
     const matchesYear = selectedYear === 'all' || date.getFullYear() === Number(selectedYear);
     const matchesMonth = view === 'monthly' || selectedMonth === 'all' || date.getMonth() === Number(selectedMonth);
-    return matchesBranch && matchesCategory && matchesYear && matchesMonth;
+    const saleDate = dateKey(date);
+    let matchesPeriod = true;
+    if (periodMode === 'daily') matchesPeriod = Boolean(selectedDay) && saleDate === selectedDay;
+    if (periodMode === 'monthly') {
+      matchesPeriod = (selectedMonth === 'all' || date.getMonth() === Number(selectedMonth)) &&
+        (selectedYear === 'all' || date.getFullYear() === Number(selectedYear));
+    }
+    if (periodMode === 'yearly') {
+      matchesPeriod = selectedYear === 'all' || date.getFullYear() === Number(selectedYear);
+    }
+    if (periodMode === 'custom') {
+      matchesPeriod = saleDate >= rangeStart && saleDate <= rangeEnd;
+    }
+    return matchesBranch && matchesCategory && matchesYear && matchesMonth && matchesPeriod;
   }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
 }
 
 function renderAnalytics() {
+  document.getElementById('analytics-chart-tooltip').hidden = true;
   const sales = getFilteredSales();
   const selectedBranch = document.getElementById('analytics-branch').value;
   const selectedYear = document.getElementById('analytics-year').value;
   const selectedMonth = document.getElementById('analytics-month').value;
-  const view = document.getElementById('analytics-view').value;
+  const periodMode = document.getElementById('analytics-period-mode').value;
+  const periodError = dateModeError();
+  const dateError = document.getElementById('analytics-date-error');
+  dateError.textContent = periodError;
+  dateError.hidden = !periodError;
 
   const revenue = sales.reduce(function (sum, sale) { return sum + Number(sale.total || 0); }, 0);
   const units = sales.reduce(function (sum, sale) { return sum + Number(sale.quantity || 0); }, 0);
@@ -104,140 +182,136 @@ function renderAnalytics() {
       grouped.get(name).quantity + ' units</strong> · ' + money(grouped.get(name).revenue) + '</span></div>';
   }).join('') : '<div class="list-empty">No recorded sales for this selection.</div>';
 
+  const productsById = new Map(data.products.map(function (product) {
+    return [String(product.id), product];
+  }));
+  const productGroups = groupSalesByProduct(sales, productsById);
   const scopeName = isBranchScopedRole(currentUser.role) ? currentUser.branch :
     (selectedBranch === 'all' ? 'all branches' : selectedBranch);
   const periodName = selectedYear === 'all' ? 'all years' :
     (selectedMonth === 'all' ? selectedYear : monthNames[Number(selectedMonth)] + ' ' + selectedYear);
-
-  let chartValues = [];
-  if (view === 'monthly') {
-    const year = selectedYear === 'all' ? new Date().getFullYear() : Number(selectedYear);
-    chartValues = monthNames.map(function (name, month) {
-      const bucketSales = sales.filter(function (sale) {
-        const date = new Date(sale.date);
-        return date.getMonth() === month && (selectedYear === 'all' || date.getFullYear() === year);
-      });
-      return chartBucket(name, bucketSales, {
-        view: 'monthly',
-        month: month,
-        year: selectedYear
-      });
-    });
-    document.getElementById('analytics-chart-title').textContent = 'Monthly units sold';
-    document.getElementById('analytics-chart-description').textContent =
-      'Units sold by condition · ' + scopeName + ' · ' + periodName;
-  } else if (view === 'weekly') {
-    const weekTotals = new Map();
-    sales.forEach(function (sale) {
-      const date = new Date(sale.date);
-      const start = new Date(date);
-      start.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-      const end = new Date(start);
-      end.setDate(start.getDate() + 6);
-      const key = dateKey(start);
-      const label = monthNames[start.getMonth()] + ' ' + start.getDate() + '–' +
-        monthNames[end.getMonth()] + ' ' + end.getDate();
-      let bucket = weekTotals.get(key);
-      if (!bucket) {
-        bucket = { label: label, key: key, view: 'weekly', sales: [] };
-        weekTotals.set(key, bucket);
-      }
-      bucket.sales.push(sale);
-    });
-    chartValues = Array.from(weekTotals.values()).sort(function (a, b) {
-      return a.key.localeCompare(b.key);
-    }).map(function (bucket) {
-      return chartBucket(bucket.label, bucket.sales, {
-        key: bucket.key,
-        view: bucket.view
-      });
-    });
-    document.getElementById('analytics-chart-title').textContent = 'Weekly units sold';
-    document.getElementById('analytics-chart-description').textContent =
-      'Units sold by condition · ' + scopeName + ' · ' + periodName;
-  } else {
-    const dayTotals = new Map();
-    sales.forEach(function (sale) {
-      const date = new Date(sale.date);
-      const key = dateKey(date);
-      let bucket = dayTotals.get(key);
-      if (!bucket) {
-        bucket = { key: key, sales: [] };
-        dayTotals.set(key, bucket);
-      }
-      bucket.sales.push(sale);
-    });
-    chartValues = Array.from(dayTotals.values()).sort(function (a, b) {
-      return a.key.localeCompare(b.key);
-    }).map(function (bucket) {
-      const key = bucket.key;
-      const date = new Date(key + 'T00:00:00');
-      const label = weekdayNames[date.getDay()] + ' ' + monthNames[date.getMonth()] + ' ' + date.getDate();
-      return chartBucket(label, bucket.sales, { key: key, view: 'daily' });
-    });
-    document.getElementById('analytics-chart-title').textContent = 'Daily units sold';
-    document.getElementById('analytics-chart-description').textContent =
-      'Units sold by condition · ' + scopeName + ' · ' + periodName;
-  }
-
+  const periodDescription = datePeriodDescription(periodMode, selectedYear, selectedMonth);
+  const chartValues = Array.from(productGroups.values()).map(function (group) {
+    const newQuantity = group.quantities['Brand New'];
+    const secondhandQuantity = group.quantities.Secondhand;
+    return {
+      label: group.label,
+      value: newQuantity + secondhandQuantity,
+      count: newQuantity + secondhandQuantity,
+      groupKey: group.key,
+      group: group,
+      series: [
+        {
+          label: 'Brand New',
+          condition: 'Brand New',
+          color: '#e94d98',
+          value: newQuantity,
+          count: newQuantity
+        },
+        {
+          label: 'Secondhand',
+          condition: 'Secondhand',
+          color: '#8e72d9',
+          value: secondhandQuantity,
+          count: secondhandQuantity
+        }
+      ]
+    };
+  });
+  document.getElementById('analytics-chart-title').textContent = 'Products sold by model';
+  document.getElementById('analytics-chart-description').textContent =
+    periodDescription + ' · ' + scopeName + ' · ' + periodName;
   document.getElementById('analytics-chart').setAttribute('aria-label',
-    document.getElementById('analytics-chart-title').textContent +
-      '. Bars separate Brand New and Secondhand units.');
+    'Phone models sold during ' + periodDescription +
+      ', with Brand New and Secondhand quantities shown separately.');
 
-  const chartSales = selectedChartBucket ?
-    sales.filter(function (sale) {
-      return saleMatchesChartBucket(sale, selectedChartBucket) &&
-        saleCondition(sale) === selectedChartCondition;
-    }) : sales;
+  const selectedProductGroup = selectedProductGroupKey ?
+    productGroups.get(selectedProductGroupKey) : null;
+  const chartSales = selectedProductGroup && selectedChartCondition ?
+    selectedProductGroup.sales[selectedChartCondition] : sales;
   document.getElementById('analytics-sales-body').innerHTML = chartSales.map(function (sale) {
+    const details = productDetailsForSale(sale, productsById);
     const date = new Date(sale.date);
-    return '<tr><td>' + date.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }) +
-      '</td><td>' + escapeHtml(sale.branch) + '</td><td>' + escapeHtml(sale.productName) +
-      '</td><td>' + escapeHtml(conditionLabel(sale.condition || sale.category)) +
-      '</td><td>' + productRegionMarkup(sale.productRegionCode) +
-      '</td><td>' + escapeHtml(formatImeis(sale) || '—') + '</td><td>' + money(sale.price) +
-      '</td><td>' + money(sale.total) + '</td></tr>';
+    return '<tr><td>' + escapeHtml(sale.id || '—') +
+      '</td><td>' + escapeHtml(details.model) +
+      '</td><td>' + escapeHtml(formatImeis(sale) || '—') +
+      '</td><td>' + escapeHtml(details.brand) +
+      '</td><td class="analytics-specifications">' + escapeHtml(details.specifications) +
+      '</td><td>' + escapeHtml(details.condition) +
+      '</td><td>' + escapeHtml(sale.quantity == null ? '—' : sale.quantity) +
+      '</td><td>' + money(sale.price) +
+      '</td><td>' + money(sale.total) +
+      '</td><td>' + date.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }) +
+      '</td><td>' + escapeHtml(sale.branch || '—') +
+      '</td><td>' + escapeHtml(sale.soldBy || '—') + '</td></tr>';
   }).join('');
   document.getElementById('analytics-sales-empty').hidden = chartSales.length > 0;
   document.getElementById('analytics-sales-table').hidden = chartSales.length === 0;
-  document.getElementById('analytics-chart-clear').hidden = !selectedChartBucket;
-  const selectedPeriod = selectedChartBucket ?
-    (selectedChartBucket.view === 'monthly' ?
-      monthNames[selectedChartBucket.month] + ' · ' +
-        (selectedChartBucket.year === 'all' ? 'all years' : selectedChartBucket.year) :
-      selectedChartBucket.label) : periodName;
+  document.getElementById('analytics-chart-clear').hidden = !selectedProductGroup;
+  const selectedTitle = selectedProductGroup ?
+    selectedProductGroup.label + ' · ' + selectedChartCondition + ' · ' +
+      selectedProductGroup.quantities[selectedChartCondition] + ' units' : '';
   document.getElementById('analytics-sales-table-heading').textContent =
-    'Sold products for ' + selectedPeriod +
-      (selectedChartCondition ? ' · ' + selectedChartCondition : '') + ' · ' + scopeName +
-      (selectedChartBucket ? ' · ' + chartSales.length + ' sale(s)' : '');
-  drawSalesChart('analytics-chart', 'analytics-chart-empty', chartValues, function (bucket, series) {
-    selectedChartBucket = bucket;
+    (selectedTitle ? 'Transactions for ' + selectedTitle : 'All transactions · ' + periodDescription) +
+      ' · ' + scopeName + ' · ' + chartSales.length + ' record(s)';
+  drawSalesChart('analytics-chart', 'analytics-chart-empty', chartValues, function (item, series) {
+    selectedProductGroupKey = item.groupKey;
     selectedChartCondition = series.condition;
     renderAnalytics();
     document.getElementById('analytics-sales-table-heading').scrollIntoView({
       behavior: 'smooth',
       block: 'nearest'
     });
-  }, { valueType: 'units' });
+  }, {
+    valueType: 'units',
+    minSlotWidth: 64,
+    onBarHover: function (item, series) {
+      renderProductTooltip(item && item.group, series);
+    }
+  });
 }
 
-function saleMatchesChartBucket(sale, bucket) {
-  const date = new Date(sale.date);
-  if (!Number.isFinite(date.getTime())) return false;
-  if (bucket.view === 'monthly') {
-    return date.getMonth() === bucket.month &&
-      (bucket.year === 'all' || date.getFullYear() === Number(bucket.year));
+function datePeriodDescription(mode, year, month) {
+  if (mode === 'daily') {
+    const selectedDay = document.getElementById('analytics-selected-day').value;
+    return selectedDay ? 'Daily · ' + new Date(selectedDay + 'T00:00:00').toLocaleDateString() : 'Daily';
   }
-  if (bucket.view === 'weekly') {
-    const start = new Date(date);
-    start.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-    return dateKey(start) === bucket.key;
+  if (mode === 'monthly') {
+    const monthName = month === 'all' ? 'All months' : monthNames[Number(month)];
+    return monthName + ' · ' + (year === 'all' ? 'all years' : year);
   }
-  return dateKey(date) === bucket.key;
+  if (mode === 'yearly') return year === 'all' ? 'Yearly · all years' : 'Yearly · ' + year;
+  return 'Custom · ' + document.getElementById('analytics-range-start').value +
+    ' to ' + document.getElementById('analytics-range-end').value;
+}
+
+function renderProductTooltip(group, series) {
+  const tooltip = document.getElementById('analytics-chart-tooltip');
+  if (!group || !series) {
+    tooltip.hidden = true;
+    return;
+  }
+  const conditionSales = group.sales[series.condition];
+  const sampleSales = conditionSales.slice(0, 4).map(function (sale) {
+    const date = new Date(sale.date);
+    return '<div class="chart-tooltip-sale">Selling price: <strong>' + money(sale.price) +
+      '</strong> · Sale date: ' + date.toLocaleString() + ' · Branch: ' +
+      escapeHtml(sale.branch || '—') + ' · Quantity: ' +
+      escapeHtml(sale.quantity == null ? '—' : sale.quantity) + '</div>';
+  }).join('');
+  const remaining = conditionSales.length - Math.min(conditionSales.length, 4);
+  tooltip.innerHTML = '<strong>' + escapeHtml(group.details.model) + '</strong>' +
+    '<div>Brand: ' + escapeHtml(group.details.brand) + '</div>' +
+    '<div>Specifications: ' + escapeHtml(group.details.specifications) + '</div>' +
+    '<div>Condition: ' + escapeHtml(series.condition) + '</div>' +
+    '<div>Quantity sold: ' + group.quantities[series.condition] + '</div>' +
+    '<div class="chart-tooltip-sales">' + sampleSales +
+    (remaining > 0 ? '<div>+' + remaining + ' more sale(s)</div>' : '') + '</div>';
+  tooltip.hidden = false;
 }
 
 function resetChartSelection() {
-  selectedChartBucket = null;
+  selectedProductGroupKey = null;
   selectedChartCondition = null;
   renderAnalytics();
 }
@@ -247,12 +321,38 @@ document.getElementById('analytics-category').addEventListener('change', resetCh
 document.getElementById('analytics-year').addEventListener('change', resetChartSelection);
 document.getElementById('analytics-month').addEventListener('change', resetChartSelection);
 document.getElementById('analytics-view').addEventListener('change', resetChartSelection);
+document.getElementById('analytics-period-mode').addEventListener('change', function () {
+  updateDateModeControls();
+  resetChartSelection();
+});
+document.getElementById('analytics-selected-day').addEventListener('change', function () {
+  const selectedDay = document.getElementById('analytics-selected-day').value;
+  if (selectedDay) {
+    const date = new Date(selectedDay + 'T00:00:00');
+    const yearSelect = document.getElementById('analytics-year');
+    if (yearSelect.value !== 'all') {
+      const selectedYear = String(date.getFullYear());
+      const availableYears = new Set(data.sales.map(function (sale) {
+        return String(new Date(sale.date).getFullYear());
+      }));
+      yearSelect.value = availableYears.has(selectedYear) || selectedYear === String(new Date().getFullYear()) ?
+        selectedYear : 'all';
+    }
+    const monthSelect = document.getElementById('analytics-month');
+    if (monthSelect.value !== 'all') monthSelect.value = String(date.getMonth());
+  }
+  resetChartSelection();
+});
+document.getElementById('analytics-range-start').addEventListener('change', resetChartSelection);
+document.getElementById('analytics-range-end').addEventListener('change', resetChartSelection);
 document.getElementById('analytics-chart-clear').addEventListener('click', resetChartSelection);
 window.addEventListener('recordschange', function () {
-  selectedChartBucket = null;
+  selectedProductGroupKey = null;
   selectedChartCondition = null;
   fillAnalyticsYears();
   renderAnalytics();
 });
 fillAnalyticsYears();
+document.getElementById('analytics-selected-day').value = localDateValue(new Date());
+updateDateModeControls();
 renderAnalytics();

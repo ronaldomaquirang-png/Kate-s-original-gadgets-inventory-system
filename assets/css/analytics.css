@@ -1402,6 +1402,7 @@ th,
 
 .analytics-filter {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   gap: 12px;
   margin-bottom: 14px;
@@ -1413,7 +1414,7 @@ th,
   gap: 6px;
   min-width: 115px;
   color: #88857d;
-  font-size: 9px;
+  font-size: 13px;
 }
 
 .analytics-control select {
@@ -1427,9 +1428,30 @@ th,
   font: inherit;
 }
 
+.analytics-control input {
+  min-width: 0;
+  height: 31px;
+  border: 1px solid #e7e5df;
+  border-radius: 5px;
+  padding: 0 8px;
+  color: #494840;
+  background: white;
+  font: inherit;
+}
+
+.analytics-control input:focus {
+  border-color: #e85a9b;
+  box-shadow: 0 0 0 3px #fce0ed;
+  outline: none;
+}
+
 .date-fields {
   display: flex;
   gap: 10px;
+}
+
+.analytics-range-controls {
+  align-items: end;
 }
 
 .date-fields label {
@@ -1461,6 +1483,58 @@ th,
 
 .analytics-chart-wrap {
   height: 225px;
+  overflow-x: auto;
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  width: min(340px, calc(100% - 16px));
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid #edc5d8;
+  border-radius: 9px;
+  color: #55203e;
+  background: rgba(255, 250, 253, .97);
+  box-shadow: 0 6px 18px rgba(85, 32, 62, .14);
+  font-size: 10px;
+  line-height: 1.55;
+  pointer-events: none;
+}
+
+.chart-tooltip > strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.chart-tooltip-sales {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid #edc5d8;
+}
+
+.chart-tooltip-sale {
+  color: #78405e;
+}
+
+.analytics-date-error {
+  margin: -5px 0 12px 4px;
+  color: #a52c4e;
+  font-size: 12px;
+}
+
+#analytics-sales-table {
+  min-width: 1250px;
+}
+
+.analytics-specifications {
+  min-width: 180px;
+  max-width: 260px;
+  white-space: normal;
 }
 
 .top-product-row {
@@ -1497,6 +1571,12 @@ th,
   background: #fffafd;
 }
 
+.analytics-control input {
+  border-color: #edc5d8;
+  border-radius: 10px;
+  background: #fffafd;
+}
+
 .analytics-control select:focus {
   border-color: #e85a9b;
   box-shadow: 0 0 0 3px #fce0ed;
@@ -1505,6 +1585,16 @@ th,
 
 .analytics-filter {
   border-radius: 16px;
+}
+
+.analytics-range-controls label {
+  color: #a25b7c;
+}
+
+.analytics-range-controls input {
+  border-color: #edc5d8;
+  border-radius: 10px;
+  background: #fffafd;
 }
 
 .date-fields label,

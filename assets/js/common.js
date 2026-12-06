@@ -386,11 +386,19 @@ function drawSalesChart(canvasId, emptyId, values, onBarClick, options) {
   canvas.hidden = !hasSales;
   if (!hasSales) {
     canvas.onclick = null;
+    canvas.onmousemove = null;
+    canvas.onmouseleave = null;
     canvas.style.cursor = '';
+    canvas.style.width = '';
+    if (typeof chartOptions.onBarHover === 'function') chartOptions.onBarHover(null, null);
     return;
   }
 
-  const width = canvas.clientWidth;
+  const containerWidth = canvas.parentElement ? canvas.parentElement.clientWidth : canvas.clientWidth;
+  const minSlotWidth = Number(chartOptions.minSlotWidth) || 0;
+  const width = minSlotWidth ?
+    Math.max(containerWidth, minSlotWidth * values.length + 56) : containerWidth;
+  canvas.style.width = minSlotWidth ? width + 'px' : '';
   const height = canvas.clientHeight;
   const scale = window.devicePixelRatio || 1;
   canvas.width = width * scale;
@@ -457,22 +465,46 @@ function drawSalesChart(canvasId, emptyId, values, onBarClick, options) {
     const label = item.label.length > 12 ? item.label.slice(0, 11) + '…' : item.label;
     context.fillText(label, left + index * step + step / 2, height - 17);
   });
-  if (typeof onBarClick === 'function') {
+  function selectableBarAt(event) {
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+    const x = (event.clientX - bounds.left) * width / bounds.width;
+    const y = (event.clientY - bounds.top) * height / bounds.height;
+    return selectableBars.find(function (item) {
+      return x >= item.x && x <= item.x + item.width &&
+        y >= item.y && y <= item.y + item.height;
+    }) || null;
+  }
+
+  if (typeof onBarClick === 'function' || typeof chartOptions.onBarHover === 'function') {
     canvas.style.cursor = 'pointer';
+  } else {
+    canvas.style.cursor = '';
+  }
+  if (typeof onBarClick === 'function') {
     canvas.onclick = function (event) {
-      const bounds = canvas.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
-      const x = (event.clientX - bounds.left) * width / bounds.width;
-      const y = (event.clientY - bounds.top) * height / bounds.height;
-      const bar = selectableBars.find(function (item) {
-        return x >= item.x && x <= item.x + item.width &&
-          y >= item.y && y <= item.y + item.height;
-      });
+      const bar = selectableBarAt(event);
       if (bar) onBarClick(bar.item, bar.series);
     };
   } else {
-    canvas.style.cursor = '';
     canvas.onclick = null;
+  }
+  if (typeof chartOptions.onBarHover === 'function') {
+    let hoveredBar = null;
+    canvas.onmousemove = function (event) {
+      const bar = selectableBarAt(event);
+      if (bar === hoveredBar) return;
+      hoveredBar = bar;
+      chartOptions.onBarHover(bar ? bar.item : null, bar ? bar.series : null, event);
+    };
+    canvas.onmouseleave = function (event) {
+      if (!hoveredBar) return;
+      hoveredBar = null;
+      chartOptions.onBarHover(null, null, event);
+    };
+  } else {
+    canvas.onmousemove = null;
+    canvas.onmouseleave = null;
   }
 }
 

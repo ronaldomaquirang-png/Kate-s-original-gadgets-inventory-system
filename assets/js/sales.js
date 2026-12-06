@@ -106,6 +106,11 @@ document.getElementById('sale-form').addEventListener('submit', async function (
     category: product.category,
     condition: condition,
     productRegionCode: product.regionCode || '',
+    productSnapshot: {
+      name: product.name,
+      category: product.category,
+      specifications: Object.assign({}, product.specifications || {})
+    },
     imeis: recordImeis(product),
     soldBy: soldBy,
     quantity: 1,

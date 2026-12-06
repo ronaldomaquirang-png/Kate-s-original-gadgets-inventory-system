@@ -488,6 +488,11 @@ test('admin sale must match the unique phone IMEI and consume it only once', asy
   assert.equal(validSale.status, 200);
   const saved = await validSale.json();
   assert.deepEqual(saved.data.sales[0].imeis, state.data.products[0].imeis);
+  assert.equal(saved.data.sales[0].productSnapshot.name, state.data.products[0].name);
+  assert.equal(saved.data.sales[0].productSnapshot.specifications.model,
+    state.data.products[0].specifications.model);
+  assert.equal(saved.data.sales[0].productSnapshot.specifications.brand,
+    state.data.products[0].specifications.brand);
   assert.equal(saved.data.products[0].stock.North, 0);
 
   const duplicateResponse = await fetch(context.baseUrl + '/api/data', {
