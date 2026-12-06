@@ -46,10 +46,20 @@ function fillRequestProducts() {
 function renderTransferPage() {
   document.getElementById('transfer-from').value = currentBranch;
   fillTransferProducts();
+  updateTransferImei();
   fillRequestSources();
   fillActorFields();
 }
 
+function updateTransferImei() {
+  const product = data.products.find(function (item) {
+    return item.id === document.getElementById('transfer-product').value;
+  });
+  document.getElementById('transfer-imei').value = product ?
+    (product.usesImei ? formatImeis(product) : 'Not required — tracked by product record') : '';
+}
+
+document.getElementById('transfer-product').addEventListener('change', updateTransferImei);
 document.getElementById('request-from').addEventListener('change', fillRequestProducts);
 
 document.getElementById('transfer-form').addEventListener('submit', async function (event) {
