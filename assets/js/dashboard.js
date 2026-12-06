@@ -23,11 +23,6 @@ function renderDashboard() {
     return [product.name, product.category, specifications.brand, specifications.model,
       specifications.variant, specifications.ram, specifications.color].join('|');
   }));
-  const productsNeedingImei = currentUser.role === 'admin' ?
-    products.filter(function (product) {
-      return recordImeis(product).length === 0 &&
-        (product.usesImei || !product.registeredAt);
-    }) : [];
   const today = new Date().toDateString();
   const todaySales = data.sales.filter(function (sale) {
     return sale.branch === currentBranch && new Date(sale.date).toDateString() === today;
@@ -35,17 +30,9 @@ function renderDashboard() {
 
   document.getElementById('stat-products').textContent = modelKeys.size;
   document.getElementById('stat-units').textContent = units;
-  document.getElementById('stat-low').textContent = productsNeedingImei.length;
   document.getElementById('stat-today').textContent = money(todaySales.reduce(function (sum, sale) {
     return sum + sale.total;
   }, 0));
-
-  const lowList = document.getElementById('low-stock-list');
-  lowList.innerHTML = productsNeedingImei.length ? productsNeedingImei.slice(0, 5).map(function (product) {
-    return '<div class="mini-row"><div class="mini-product"><span class="product-tile">◇</span><span><strong>' +
-      escapeHtml(product.name) + '</strong><small>' + escapeHtml(product.category) + '</small></span></div><span class="stock-badge">' +
-      'IMEI needed</span></div>';
-  }).join('') : '<div class="list-empty">No legacy products need an IMEI.</div>';
 
   const events = data.events.filter(function (item) {
     return item.branch === currentBranch;

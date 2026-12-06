@@ -314,7 +314,7 @@ h1 {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 13px;
   margin-bottom: 18px;
 }
@@ -1373,7 +1373,7 @@ th,
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(245px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 15px;
   margin-bottom: 16px;
 }
