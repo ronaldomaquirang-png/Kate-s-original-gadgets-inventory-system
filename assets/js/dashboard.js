@@ -4,10 +4,15 @@ function recentSalesByDay() {
     const date = new Date();
     date.setDate(date.getDate() - i);
     const key = dateKey(date);
-    const total = data.sales.filter(function (sale) {
+    const daySales = data.sales.filter(function (sale) {
       return sale.branch === currentBranch && dateKey(new Date(sale.date)) === key;
-    }).reduce(function (sum, sale) { return sum + sale.total; }, 0);
-    values.push({ label: date.toLocaleDateString([], { weekday: 'short' }), value: total });
+    });
+    const total = daySales.reduce(function (sum, sale) { return sum + sale.total; }, 0);
+    values.push({
+      label: date.toLocaleDateString([], { weekday: 'short' }),
+      value: total,
+      count: daySales.length
+    });
   }
   return values;
 }

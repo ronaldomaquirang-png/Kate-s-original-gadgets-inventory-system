@@ -325,6 +325,7 @@ test('admin can register custom IMEI products and new products require an IMEI',
     await new Promise(function (resolve, reject) {
       context.server.close(function (error) { if (error) reject(error); else resolve(); });
     });
+
     context.server.database.close();
   });
 
@@ -433,4 +434,66 @@ test('admin can register custom IMEI products and new products require an IMEI',
   assert.equal(updatedGadget.registeredBy, 'Store Admin');
   assert.equal(updatedGadget.modifiedBy, 'Store Admin');
   assert.ok(updatedGadget.modifiedAt);
+});
+
+test('admin sale must match the unique phone IMEI and consume it only once', async function (t) {
+  const context = await startTestServer();
+  t.after(async function () {
+    await new Promise(function (resolve, reject) {
+      context.server.close(function (error) { if (error) reject(error); else resolve(); });
+    });
+    context.server.database.close();
+  });
+
+  const admin = await signIn(context, 'admin@example.com', 'admin-password-123');
+  const stateResponse = await fetch(context.baseUrl + '/api/data', {
+    headers: { Cookie: admin.cookie }
+  });
+  const state = await stateResponse.json();
+
+  async function saveSale(source, saleId, imeis, quantity) {
+    const submission = JSON.parse(JSON.stringify(source));
+    const product = submission.data.products[0];
+    product.stock.North = 0;
+    submission.data.sales.unshift({
+      id: saleId,
+      productId: product.id,
+      productName: product.name,
+      category: product.category,
+      condition: product.condition,
+      imeis: imeis,
+      soldBy: 'Store Admin',
+      quantity: quantity,
+      price: product.price,
+      total: product.price,
+      date: new Date().toISOString(),
+      branch: 'North'
+    });
+    return fetch(context.baseUrl + '/api/data', {
+      method: 'PUT',
+      headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+        'Content-Type': 'application/json'
+      }),
+      body: JSON.stringify({ revision: submission.revision, data: submission.data })
+    });
+  }
+
+  const mismatchedImeis = await saveSale(state, 'bad-imei', ['222222222222222'], 1);
+  assert.equal(mismatchedImeis.status, 400);
+
+  const invalidQuantity = await saveSale(state, 'bad-quantity', state.data.products[0].imeis, 2);
+  assert.equal(invalidQuantity.status, 400);
+
+  const validSale = await saveSale(state, 'sale-admin-1', state.data.products[0].imeis, 1);
+  assert.equal(validSale.status, 200);
+  const saved = await validSale.json();
+  assert.deepEqual(saved.data.sales[0].imeis, state.data.products[0].imeis);
+  assert.equal(saved.data.products[0].stock.North, 0);
+
+  const duplicateResponse = await fetch(context.baseUrl + '/api/data', {
+    headers: { Cookie: admin.cookie }
+  });
+  const savedState = await duplicateResponse.json();
+  const duplicateSale = await saveSale(savedState, 'sale-admin-2', state.data.products[0].imeis, 1);
+  assert.equal(duplicateSale.status, 400);
 });

@@ -421,6 +421,11 @@ h1 {
   margin-top: 16px;
 }
 
+.chart-interaction-hint {
+  margin-top: 8px;
+  font-size: 9px;
+}
+
 .chart-wrap canvas {
   display: block;
   width: 100%;

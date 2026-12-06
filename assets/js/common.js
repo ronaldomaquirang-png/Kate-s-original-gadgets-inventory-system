@@ -365,13 +365,19 @@ function dateKey(date) {
   return year + '-' + month + '-' + day;
 }
 
-function drawSalesChart(canvasId, emptyId, values) {
+function drawSalesChart(canvasId, emptyId, values, onBarClick) {
   const canvas = document.getElementById(canvasId);
   const empty = document.getElementById(emptyId);
-  const hasSales = values.some(function (item) { return item.value > 0; });
+  const hasSales = values.some(function (item) {
+    return Number(item.value) > 0 || Number(item.count) > 0;
+  });
   empty.hidden = hasSales;
   canvas.hidden = !hasSales;
-  if (!hasSales) return;
+  if (!hasSales) {
+    canvas.onclick = null;
+    canvas.style.cursor = '';
+    return;
+  }
 
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -385,7 +391,11 @@ function drawSalesChart(canvasId, emptyId, values) {
   const left = 48, right = 8, top = 14, bottom = 25;
   const chartWidth = width - left - right;
   const chartHeight = height - top - bottom;
-  const max = Math.max.apply(null, values.map(function (item) { return item.value; })) * 1.2;
+  const maxValue = Math.max.apply(null, values.map(function (item) {
+    return Number(item.value) || 0;
+  }));
+  const max = (maxValue || 1) * 1.2;
+  const selectableBars = [];
   context.font = '12px Segoe UI';
   context.textAlign = 'right';
   context.textBaseline = 'middle';
@@ -403,7 +413,8 @@ function drawSalesChart(canvasId, emptyId, values) {
   const step = chartWidth / values.length;
   values.forEach(function (item, index) {
     const barWidth = Math.min(24, step * .48);
-    const barHeight = item.value / max * chartHeight;
+    const barHeight = item.value > 0 ? item.value / max * chartHeight :
+      (item.count > 0 ? 2 : 0);
     const x = left + index * step + (step - barWidth) / 2;
     const y = top + chartHeight - barHeight;
     context.fillStyle = '#e94d98';
@@ -416,7 +427,33 @@ function drawSalesChart(canvasId, emptyId, values) {
     context.textBaseline = 'top';
     const label = item.label.length > 12 ? item.label.slice(0, 11) + '…' : item.label;
     context.fillText(label, x + barWidth / 2, height - 17);
+    if (item.count > 0 || item.value > 0) {
+      selectableBars.push({
+        x: left + index * step,
+        y: top,
+        width: step,
+        height: chartHeight,
+        item: item
+      });
+    }
   });
+  if (typeof onBarClick === 'function') {
+    canvas.style.cursor = 'pointer';
+    canvas.onclick = function (event) {
+      const bounds = canvas.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const x = (event.clientX - bounds.left) * width / bounds.width;
+      const y = (event.clientY - bounds.top) * height / bounds.height;
+      const bar = selectableBars.find(function (item) {
+        return x >= item.x && x <= item.x + item.width &&
+          y >= item.y && y <= item.y + item.height;
+      });
+      if (bar) onBarClick(bar.item);
+    };
+  } else {
+    canvas.style.cursor = '';
+    canvas.onclick = null;
+  }
 }
 
 function fillSharedControls() {

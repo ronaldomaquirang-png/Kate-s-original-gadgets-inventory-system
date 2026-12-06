@@ -408,29 +408,54 @@ function handleApi(request, response, url, db, options) {
         });
       }
       const previousSaleIds = new Set(state.data.sales.map(function (sale) { return String(sale.id); }));
+      const previouslySoldProductIds = new Set(state.data.sales.map(function (sale) {
+        return String(sale.productId);
+      }));
+      const newSaleIds = new Set();
+      const newlySoldProductIds = new Set();
       const serverSaleTime = new Date().toISOString();
       const productById = new Map(updated.products.map(function (product) { return [String(product.id), product]; }));
+      const previousProductById = new Map(state.data.products.map(function (product) {
+        return [String(product.id), product];
+      }));
       updated.sales.forEach(function (sale) {
-        if (!previousSaleIds.has(String(sale.id))) {
-          const product = productById.get(String(sale.productId));
-          if (!product) throw new HttpError(400, 'The sold product could not be found.');
-          if (sale.productName !== product.name || sale.category !== product.category) {
-            throw new HttpError(400, 'Sale details do not match the selected product.');
-          }
-          const condition = String(sale.condition || 'Brand New');
-          if (!['Brand New', 'Secondhand'].includes(condition)) {
-            throw new HttpError(400, 'Sale has an invalid product condition.');
-          }
-          if (condition !== (product.condition || 'Brand New')) {
-            throw new HttpError(400, 'Sale condition does not match the product condition.');
-          }
-          sale.productRegionCode = product.regionCode || '';
-          const quantity = Number(sale.quantity);
-          const catalogPrice = Number(product.conditionPrices ? product.conditionPrices[condition] : product.price);
-          sale.price = catalogPrice;
-          sale.total = Number((quantity * catalogPrice).toFixed(2));
-          sale.date = serverSaleTime;
+        const saleId = String(sale.id || '');
+        if (previousSaleIds.has(saleId)) return;
+        if (!saleId || newSaleIds.has(saleId)) {
+          throw new HttpError(400, 'New sales must have unique IDs.');
         }
+        newSaleIds.add(saleId);
+
+        const productId = String(sale.productId || '');
+        const product = productById.get(productId);
+        const previousProduct = previousProductById.get(productId);
+        const branch = String(sale.branch || '');
+        const saleImeis = Array.isArray(sale.imeis) ? sale.imeis : [];
+        const productImeis = product && Array.isArray(product.imeis) ? product.imeis : [];
+        if (!product || !previousProduct || !state.data.branches.includes(branch) ||
+            Number(sale.quantity) !== 1 || previouslySoldProductIds.has(productId) ||
+            newlySoldProductIds.has(productId) ||
+            Number(previousProduct.stock[branch] || 0) !== 1 ||
+            Number(product.stock[branch] || 0) !== 0 ||
+            !isDeepStrictEqual(saleImeis, productImeis)) {
+          throw new HttpError(400, 'Sale must match one available product and its unique IMEI.');
+        }
+        newlySoldProductIds.add(productId);
+        const condition = String(sale.condition || 'Brand New');
+        if (sale.productName !== product.name || sale.category !== product.category) {
+          throw new HttpError(400, 'Sale details do not match the selected product.');
+        }
+        if (!['Brand New', 'Secondhand'].includes(condition)) {
+          throw new HttpError(400, 'Sale has an invalid product condition.');
+        }
+        if (condition !== (product.condition || 'Brand New')) {
+          throw new HttpError(400, 'Sale condition does not match the product condition.');
+        }
+        sale.productRegionCode = product.regionCode || '';
+        const catalogPrice = Number(product.conditionPrices ? product.conditionPrices[condition] : product.price);
+        sale.price = catalogPrice;
+        sale.total = Number(catalogPrice.toFixed(2));
+        sale.date = serverSaleTime;
       });
       if (!await options.stateStore.save(state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
       if (user.role === 'admin') {
