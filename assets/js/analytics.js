@@ -107,7 +107,7 @@ function fillAnalyticsYears() {
   select.innerHTML = '<option value="all">All years</option>' + sortedYears.map(function (year) {
     return '<option value="' + escapeHtml(year) + '">' + escapeHtml(year) + '</option>';
   }).join('');
-  select.value = sortedYears.includes(oldYear) ? oldYear : currentYear;
+  select.value = oldYear === 'all' || sortedYears.includes(oldYear) ? oldYear : 'all';
 }
 
 function getFilteredSales() {
@@ -272,6 +272,7 @@ function renderAnalytics() {
 }
 
 function datePeriodDescription(mode, year, month) {
+  if (mode === 'all') return 'All dates';
   if (mode === 'daily') {
     const selectedDay = document.getElementById('analytics-selected-day').value;
     return selectedDay ? 'Daily · ' + new Date(selectedDay + 'T00:00:00').toLocaleDateString() : 'Daily';

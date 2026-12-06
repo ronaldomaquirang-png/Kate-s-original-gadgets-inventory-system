@@ -68,6 +68,7 @@
                 <option value="monthly">Months</option>
               </select></label>
               <label class="analytics-control">Date period<select id="analytics-period-mode">
+                <option value="all">All dates</option>
                 <option value="daily">Daily</option>
                 <option value="monthly">Monthly</option>
                 <option value="yearly">Yearly</option>
@@ -82,6 +83,39 @@
               </div>
             </article>
             <p class="analytics-date-error" id="analytics-date-error" role="alert" hidden=""></p>
+            <article class="panel recent-panel">
+              <div class="panel-heading">
+                <div>
+                  <h2>Sold products</h2>
+                  <p class="muted" id="analytics-sales-table-heading">Individual sale records across all branches</p>
+                  <button class="inline-link" id="analytics-chart-clear" type="button" hidden="">Show all filtered sales</button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table id="analytics-sales-table">
+                  <thead>
+                    <tr>
+                      <th>TRANSACTION ID</th>
+                      <th>PHONE MODEL</th>
+                      <th>IMEI / SERIAL</th>
+                      <th>BRAND</th>
+                      <th>SPECIFICATIONS</th>
+                      <th>CONDITION</th>
+                      <th>QUANTITY</th>
+                      <th>SELLING PRICE</th>
+                      <th>TOTAL AMOUNT</th>
+                      <th>DATE AND TIME</th>
+                      <th>BRANCH</th>
+                      <th>RECORDED BY</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-sales-body"></tbody>
+                </table>
+              </div>
+              <div id="analytics-sales-empty" class="empty-inline">
+                No recorded sales for this period.
+              </div>
+            </article>
             <div class="stat-grid analytics-stats">
               <article class="stat-card">
                 <div class="stat-top">
@@ -154,39 +188,6 @@
                 </div>
               </article>
             </div>
-            <article class="panel recent-panel">
-              <div class="panel-heading">
-                <div>
-                  <h2>Sold products</h2>
-                  <p class="muted" id="analytics-sales-table-heading">Individual sale records across all branches</p>
-                  <button class="inline-link" id="analytics-chart-clear" type="button" hidden="">Show all filtered sales</button>
-                </div>
-              </div>
-              <div class="table-scroll">
-                <table id="analytics-sales-table">
-                  <thead>
-                    <tr>
-                      <th>TRANSACTION ID</th>
-                      <th>PHONE MODEL</th>
-                      <th>IMEI / SERIAL</th>
-                      <th>BRAND</th>
-                      <th>SPECIFICATIONS</th>
-                      <th>CONDITION</th>
-                      <th>QUANTITY</th>
-                      <th>SELLING PRICE</th>
-                      <th>TOTAL AMOUNT</th>
-                      <th>DATE AND TIME</th>
-                      <th>BRANCH</th>
-                      <th>RECORDED BY</th>
-                    </tr>
-                  </thead>
-                  <tbody id="analytics-sales-body"></tbody>
-                </table>
-              </div>
-              <div id="analytics-sales-empty" class="empty-inline">
-                No recorded sales for this period.
-              </div>
-            </article>
           </section>
 
         </div>
@@ -215,6 +216,6 @@
       </section>
     </div>
     <script src="../assets/js/common.js?v=product-sales-detail"></script>
-    <script src="../assets/js/analytics.js?v=product-sales-detail"></script>
+    <script src="../assets/js/analytics.js?v=all-sales-default"></script>
   </body>
 </html>
