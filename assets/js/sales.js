@@ -48,7 +48,8 @@ function renderSaleRecords() {
   }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
   document.getElementById('sale-records-branch').textContent = selectedBranch || 'Choose a branch';
   document.getElementById('sale-records-body').innerHTML = sales.map(function (sale) {
-    return '<tr><td>' + new Date(sale.date).toLocaleString() + '</td><td>' + escapeHtml(sale.productName) +
+    return '<tr><td>' + new Date(sale.date).toLocaleString() +
+      (sale.offlineRecorded ? '<br><small>Entered offline</small>' : '') + '</td><td>' + escapeHtml(sale.productName) +
       '</td><td>' + escapeHtml(sale.category) + '</td><td>' +
       productRegionMarkup(sale.productRegionCode) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
       '</td><td>' + escapeHtml(formatImeis(sale) || '—') + '</td><td>' +
@@ -129,7 +130,7 @@ document.getElementById('sale-form').addEventListener('submit', async function (
     fillSharedControls();
     fillSaleProducts();
     renderSaleRecords();
-    message.textContent = serverMode ? 'Sale saved to the shared inventory.' : 'Sale saved in this browser.';
+    message.textContent = saveConfirmation('Sale saved to the shared inventory.', 'Sale saved in this browser.');
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }

@@ -1,26 +1,68 @@
 // Shared storage and branch helpers used by each page.
 const STORAGE_KEY = 'katesGadgetsInventory';
 const OLD_STORAGE_KEY = 'katesGadgetsInventoryDemo';
+const OFFLINE_STATE_KEY = 'katesGadgetsOfflineState';
+const OFFLINE_PENDING_PREFIX = 'katesGadgetsOfflinePending:';
 const LEGACY_SUGGESTED_CATEGORIES = ['iPhone', 'Android Phone', 'iPad', 'Android Tablet', 'Other Gadgets'];
 const LEGACY_SUGGESTED_BRANDS = [
   'Apple', 'Samsung', 'Xiaomi', 'Oppo', 'Vivo', 'Tecno', 'Infinix', 'Realme', 'Huawei', 'Lenovo'
 ];
-const appBootstrap = window.__APP_BOOTSTRAP__ || null;
+function readOfflineBootstrap() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OFFLINE_STATE_KEY));
+    if (saved && saved.user && typeof saved.user.id === 'string' &&
+        saved.data && Array.isArray(saved.data.products) && Number.isSafeInteger(saved.revision)) {
+      return saved;
+    }
+  } catch (error) {
+    console.warn('Saved offline session could not be read.', error);
+  }
+  return null;
+}
+
+function offlinePendingKey(userId) {
+  return OFFLINE_PENDING_PREFIX + encodeURIComponent(userId);
+}
+
+function readOfflinePending(userId) {
+  if (!userId) return null;
+  try {
+    const pending = JSON.parse(localStorage.getItem(offlinePendingKey(userId)));
+    if (pending && pending.userId === userId && Number.isSafeInteger(pending.revision) &&
+        pending.data && Array.isArray(pending.data.products)) return pending;
+  } catch (error) {
+    console.warn('Offline changes could not be read.', error);
+  }
+  return null;
+}
+
+const onlineBootstrap = window.__APP_BOOTSTRAP__ || null;
+const cachedBootstrap = onlineBootstrap ? null : readOfflineBootstrap();
+const appBootstrap = onlineBootstrap || cachedBootstrap;
+const bootstrapPending = appBootstrap ? readOfflinePending(appBootstrap.user.id) : null;
 const serverMode = Boolean(appBootstrap);
-let data = appBootstrap ? appBootstrap.data : loadData();
-let persistedData = appBootstrap ? JSON.parse(JSON.stringify(appBootstrap.data)) : null;
+const offlineUnavailable = !appBootstrap && !navigator.onLine;
+const emptyData = {
+  branches: [], branchAddresses: {}, categories: [], brands: [],
+  products: [], events: [], sales: [], transfers: [], receipts: []
+};
+let data = appBootstrap ? (bootstrapPending ? bootstrapPending.data : appBootstrap.data) :
+  (offlineUnavailable ? emptyData : loadData());
+let persistedData = appBootstrap ? JSON.parse(JSON.stringify(data)) : null;
 let branches = data.branches;
 let currentUser = appBootstrap ? appBootstrap.user : {
   id: '',
   username: '',
-  displayName: 'Kate',
-  role: 'admin',
+  displayName: offlineUnavailable ? 'Offline' : 'Kate',
+  role: offlineUnavailable ? 'offline-unavailable' : 'admin',
   branch: null
 };
-let dataRevision = appBootstrap ? appBootstrap.revision : 0;
+let dataRevision = appBootstrap ? (bootstrapPending ? bootstrapPending.revision : appBootstrap.revision) : 0;
 let currentBranch = isBranchScopedRole(currentUser.role) ? currentUser.branch :
   (localStorage.getItem('katesGadgetsCurrentBranch') || branches[0] || '');
 if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+let syncInProgress = false;
+let offlineStatusBanner = null;
 
 function isBranchScopedRole(role) {
   return role === 'staff' || role === 'branch_manager';
@@ -210,9 +252,194 @@ function restorePersistedData() {
   window.dispatchEvent(new Event('branchchange'));
 }
 
+function showOfflineStatus(message, isError) {
+  if (!message) {
+    if (offlineStatusBanner) offlineStatusBanner.remove();
+    offlineStatusBanner = null;
+    return;
+  }
+  if (!offlineStatusBanner) {
+    offlineStatusBanner = document.createElement('div');
+    offlineStatusBanner.id = 'offline-status';
+    offlineStatusBanner.setAttribute('role', 'status');
+    offlineStatusBanner.setAttribute('aria-live', 'polite');
+    Object.assign(offlineStatusBanner.style, {
+      position: 'fixed',
+      left: '12px',
+      right: '12px',
+      bottom: '12px',
+      zIndex: '10000',
+      padding: '12px 16px',
+      borderRadius: '8px',
+      color: '#fff',
+      font: '600 14px/1.4 system-ui, sans-serif',
+      boxShadow: '0 4px 16px rgba(0,0,0,.2)'
+    });
+    document.body.appendChild(offlineStatusBanner);
+  }
+  offlineStatusBanner.style.backgroundColor = isError ? '#8a2c20' : '#263b32';
+  offlineStatusBanner.textContent = message;
+}
+
+function saveConfirmation(sharedMessage, browserMessage) {
+  if (serverMode && readOfflinePending(currentUser.id)) {
+    return 'Saved on this device only; not yet shared. It will sync when your connection returns.';
+  }
+  return serverMode ? sharedMessage : (browserMessage || sharedMessage);
+}
+
+function saveOfflinePending() {
+  const previous = readOfflinePending(currentUser.id);
+  const savedSaleIds = new Set((persistedData && persistedData.sales || []).map(function (sale) {
+    return String(sale.id);
+  }));
+  data.sales.forEach(function (sale) {
+    if (!savedSaleIds.has(String(sale.id))) sale.offlineRecorded = true;
+  });
+  const pending = {
+    userId: currentUser.id,
+    revision: previous ? previous.revision : dataRevision,
+    version: previous && Number.isSafeInteger(previous.version) ? previous.version + 1 : 1,
+    data: JSON.parse(JSON.stringify(data)),
+    updatedAt: new Date().toISOString()
+  };
+  try {
+    localStorage.setItem(offlinePendingKey(currentUser.id), JSON.stringify(pending));
+    persistedData = JSON.parse(JSON.stringify(data));
+    return true;
+  } catch (error) {
+    console.error('Offline changes could not be stored on this device.', error);
+    return false;
+  }
+}
+
+function saveOfflineBootstrap(savedData, revision) {
+  if (!currentUser.id) return false;
+  try {
+    localStorage.setItem(OFFLINE_STATE_KEY, JSON.stringify({
+      user: currentUser,
+      data: savedData,
+      revision: revision,
+      savedAt: new Date().toISOString()
+    }));
+    return true;
+  } catch (error) {
+    console.error('Offline inventory could not be cached on this device.', error);
+    return false;
+  }
+}
+
+async function syncOfflinePending() {
+  if (syncInProgress || !navigator.onLine || !serverMode) return false;
+  const pending = readOfflinePending(currentUser.id);
+  if (!pending) return true;
+  syncInProgress = true;
+  showOfflineStatus('Syncing changes saved on this device…', false);
+  try {
+    const response = await fetch('/api/data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: pending.revision, data: pending.data })
+    });
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error('The server returned an invalid response.');
+    }
+    if (!response.ok) {
+      throw new Error(result.error || 'The server could not sync these changes.');
+    }
+    if (!saveOfflineBootstrap(result.data, result.revision)) {
+      throw new Error('Changes reached the server, but this device could not update its offline copy.');
+    }
+    const latestPending = readOfflinePending(currentUser.id);
+    if (latestPending && latestPending.version !== pending.version) {
+      latestPending.revision = result.revision;
+      try {
+        localStorage.setItem(offlinePendingKey(currentUser.id), JSON.stringify(latestPending));
+      } catch (error) {
+        console.error('Newer offline changes could not be prepared for sync.', error);
+        showOfflineStatus('Earlier changes synced, but newer changes remain only on this device.', true);
+        return false;
+      }
+      data = latestPending.data;
+      persistedData = JSON.parse(JSON.stringify(result.data));
+      branches = data.branches;
+      dataRevision = result.revision;
+      window.setTimeout(function () { syncOfflinePending(); }, 0);
+      return true;
+    }
+    localStorage.removeItem(offlinePendingKey(currentUser.id));
+    data = result.data;
+    persistedData = JSON.parse(JSON.stringify(result.data));
+    branches = data.branches;
+    dataRevision = result.revision;
+    if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
+    else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+    fillSharedControls();
+    window.dispatchEvent(new Event('recordschange'));
+    window.dispatchEvent(new Event('branchchange'));
+    showOfflineStatus(null);
+    return true;
+  } catch (error) {
+    const message = error.message || 'Offline changes are still waiting to sync.';
+    showOfflineStatus('Changes are saved on this device but are not in the shared inventory. ' + message, true);
+    console.error('Offline changes could not be synced.', error);
+    return false;
+  } finally {
+    syncInProgress = false;
+  }
+}
+
+async function refreshCachedOfflineState() {
+  if (!navigator.onLine || !serverMode) return;
+  const pending = readOfflinePending(currentUser.id);
+  if (pending) {
+    await syncOfflinePending();
+    return;
+  }
+  try {
+    const response = await fetch('/api/data', { cache: 'no-store' });
+    if (!response.ok) throw new Error(response.status === 401 ?
+      'Sign in again when the connection is available.' : 'The shared inventory could not be refreshed.');
+    const result = await response.json();
+    data = result.data;
+    persistedData = JSON.parse(JSON.stringify(result.data));
+    branches = data.branches;
+    dataRevision = result.revision;
+    if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
+    else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+    saveOfflineBootstrap(result.data, result.revision);
+    fillSharedControls();
+    window.dispatchEvent(new Event('recordschange'));
+    window.dispatchEvent(new Event('branchchange'));
+    showOfflineStatus(null);
+  } catch (error) {
+    showOfflineStatus('Showing the last copy saved on this device. ' + error.message, true);
+    console.error('Cached inventory could not be refreshed.', error);
+  }
+}
+
+function keepChangeOnDevice(errorMessage) {
+  if (!saveOfflinePending()) {
+    restorePersistedData();
+    window.alert('This change could not be saved to the server or this device. Check available browser storage and try again.');
+    return false;
+  }
+  const reason = errorMessage ? ' ' + errorMessage : '';
+  showOfflineStatus('Changes are saved on this device only. They are not yet in the shared inventory.' + reason, true);
+  return true;
+}
+
 async function saveData() {
   data.branches = branches.slice();
   if (serverMode) {
+    if (!navigator.onLine || readOfflinePending(currentUser.id)) {
+      if (!keepChangeOnDevice('It will sync when the connection is available.')) return false;
+      if (navigator.onLine) await syncOfflinePending();
+      return true;
+    }
     try {
       const response = await fetch('/api/data', {
         method: 'PUT',
@@ -220,22 +447,24 @@ async function saveData() {
         body: JSON.stringify({ revision: dataRevision, data: data })
       });
       const result = await response.json();
-      if (response.status === 401) {
-        window.location.replace('/login.html');
-        return false;
-      }
       if (!response.ok) throw new Error(result.error || 'The server could not save this change.');
       data = result.data;
       persistedData = JSON.parse(JSON.stringify(result.data));
       branches = data.branches;
       dataRevision = result.revision;
+      if (!saveOfflineBootstrap(result.data, result.revision)) {
+        showOfflineStatus('Your changes reached the shared inventory, but this device could not refresh its offline copy.', true);
+      }
       return true;
     } catch (error) {
-      restorePersistedData();
-      window.alert(error.message || 'The server could not save this change. Check your connection and try again.');
-      console.error('Inventory changes could not be saved.', error);
-      return false;
+      console.error('Inventory changes could not be saved online.', error);
+      return keepChangeOnDevice(error.message || 'They will sync when the connection is available.');
     }
+  }
+
+  if (offlineUnavailable) {
+    window.alert('Offline access is not available on this device yet. Reconnect and sign in to cache the app first.');
+    return false;
   }
 
   try {
@@ -735,12 +964,24 @@ const logoutButton = document.getElementById('logout-button');
 if (logoutButton) {
   logoutButton.addEventListener('click', async function () {
     if (!serverMode) return;
+    if (!navigator.onLine) {
+      window.alert('You are offline. Stay signed in on this device until your changes sync and you can sign out securely.');
+      return;
+    }
+    if (readOfflinePending(currentUser.id) && !await syncOfflinePending()) {
+      window.alert('Your unsynced changes are still saved on this device. Reconnect and sync them before signing out.');
+      return;
+    }
     try {
-      await fetch('/api/logout', { method: 'POST' });
+      const response = await fetch('/api/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('The server could not sign you out.');
+      localStorage.removeItem(OFFLINE_STATE_KEY);
+      localStorage.removeItem(offlinePendingKey(currentUser.id));
+      window.location.replace('/login.html');
     } catch (error) {
       console.error('Could not contact the server while signing out.', error);
+      window.alert('You could not be signed out. Check your connection and try again.');
     }
-    window.location.replace('/login.html');
   });
 }
 
@@ -753,4 +994,55 @@ document.getElementById('today-label').textContent = new Date().toLocaleDateStri
 });
 const greetingName = document.getElementById('greeting-name');
 if (greetingName) greetingName.textContent = currentUser.displayName || 'Kate';
+
+if (offlineUnavailable) {
+  showOfflineStatus('Offline access is not available on this device yet. Reconnect and sign in to load and cache your inventory.', true);
+} else if (!navigator.onLine) {
+  showOfflineStatus(readOfflinePending(currentUser.id) ?
+    'Offline mode: changes are saved on this device and will sync when the connection returns.' :
+    'Offline mode: showing the last inventory saved on this device. Changes will sync when the connection returns.', false);
+} else if (bootstrapPending) {
+  showOfflineStatus('Syncing changes saved on this device…', false);
+}
+
+window.addEventListener('offline', function () {
+  if (serverMode) {
+    showOfflineStatus(readOfflinePending(currentUser.id) ?
+      'Offline mode: changes are saved on this device and will sync when the connection returns.' :
+      'Offline mode: showing the last inventory saved on this device. Changes will sync when the connection returns.', false);
+  }
+});
+window.addEventListener('online', function () {
+  if (readOfflinePending(currentUser.id)) syncOfflinePending();
+  else if (cachedBootstrap) refreshCachedOfflineState();
+  else showOfflineStatus(null);
+});
+
+if (onlineBootstrap && !bootstrapPending) {
+  if (!saveOfflineBootstrap(onlineBootstrap.data, onlineBootstrap.revision)) {
+    showOfflineStatus('Offline access could not be enabled because this browser could not store a local copy.', true);
+  }
+}
+if (cachedBootstrap && navigator.onLine) refreshCachedOfflineState();
+else if (bootstrapPending && navigator.onLine) syncOfflinePending();
+
+if ('serviceWorker' in navigator) {
+  const preparingOfflineCache = !navigator.serviceWorker.controller;
+  if (preparingOfflineCache && navigator.onLine) {
+    showOfflineStatus('Preparing offline access on this device…', false);
+  }
+  navigator.serviceWorker.register('/service-worker.js').then(function () {
+    return navigator.serviceWorker.ready;
+  }).then(function () {
+    if (!preparingOfflineCache || !navigator.onLine || readOfflinePending(currentUser.id)) return;
+    showOfflineStatus('Offline access is ready on this device.', false);
+    window.setTimeout(function () {
+      if (navigator.onLine && !readOfflinePending(currentUser.id)) showOfflineStatus(null);
+    }, 5000);
+  }).catch(function (error) {
+    console.error('Offline app files could not be cached.', error);
+    if (navigator.onLine) showOfflineStatus('Offline app files could not be prepared. Keep this page open while connected and try again.', true);
+  });
+}
+
 fillSharedControls();

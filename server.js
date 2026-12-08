@@ -460,7 +460,18 @@ function handleApi(request, response, url, db, options) {
         const catalogPrice = Number(product.conditionPrices ? product.conditionPrices[condition] : product.price);
         sale.price = catalogPrice;
         sale.total = Number(catalogPrice.toFixed(2));
-        sale.date = serverSaleTime;
+        if (sale.offlineRecorded === true) {
+          const recordedTime = Date.parse(sale.date);
+          if (!Number.isFinite(recordedTime) || recordedTime > Date.now() + 5 * 60 * 1000) {
+            throw new HttpError(400, 'Offline sale must include a valid device-recorded time.');
+          }
+          sale.date = new Date(recordedTime).toISOString();
+          sale.syncedAt = serverSaleTime;
+        } else {
+          sale.date = serverSaleTime;
+          delete sale.offlineRecorded;
+          delete sale.syncedAt;
+        }
       });
       if (!await options.stateStore.save(state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
       if (user.role === 'admin') {

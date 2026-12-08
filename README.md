@@ -71,6 +71,14 @@ Railway services linked to a GitHub repository deploy on commits to the configur
 
 Do not expose the HTTP development server directly to the internet. Place it behind a reverse proxy that terminates HTTPS, bind Node.js to localhost, set `NODE_ENV=production`, and have the proxy preserve the `Host` header and set `X-Forwarded-Proto: https`. The app uses Secure cookies and HSTS in production mode. Back up the SQLite database and Firestore data regularly, and protect backup locations.
 
+## Power and internet interruptions
+
+After a user signs in and loads the app while online, the browser caches the app pages and that user's latest inventory copy. If the connection drops, the same browser can continue viewing and recording inventory, sales, transfers, and receipts. Changes are kept in that browser's local storage and automatically sent to the shared Firestore inventory when the connection returns. The app shows a warning while changes are not yet shared. Offline sales keep the device-recorded time and are marked **Entered offline**; the device clock should be correct.
+
+Offline access is limited to a browser that has already signed in and loaded the app. Signing in for the first time and user-account management still require internet. Pending changes are not shared across devices. If another user changes the inventory before offline changes sync, the app keeps the pending copy on the original device and reports the conflict instead of silently overwriting shared data; an administrator must reconcile it. Keep the device and browser data until pending changes have synced. Signing out requires a connection and successful sync.
+
+The offline copy contains business data and the signed-in user's access context. Use offline mode only on a trusted, access-controlled device, and sign out after pending changes sync. This does not provide power to computers or networking equipment: use a UPS or battery-powered device/mobile hotspot as appropriate. For deployments, the app must be served from HTTPS (or localhost during development) for browser offline caching to work.
+
 ## Tests
 
 Run the built-in tests with:

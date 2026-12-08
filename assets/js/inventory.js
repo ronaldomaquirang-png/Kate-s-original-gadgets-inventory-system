@@ -310,7 +310,10 @@ productForm.addEventListener('submit', async function (event) {
     fillCatalogOptions('product-brands', getBrands());
     renderInventory();
     const notice = document.getElementById('inventory-notice');
-    notice.textContent = editId ? 'Product changes saved.' : 'Product registered successfully.';
+    notice.textContent = saveConfirmation(
+      editId ? 'Product changes saved.' : 'Product registered successfully.',
+      editId ? 'Product changes saved in this browser.' : 'Product registered in this browser.'
+    );
     notice.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   } else {

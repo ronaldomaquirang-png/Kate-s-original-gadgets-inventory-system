@@ -113,7 +113,10 @@ document.getElementById('transfer-form').addEventListener('submit', async functi
   if (await saveData()) {
     document.getElementById('transfer-form').reset();
     renderTransferPage();
-    message.textContent = 'Product is outgoing. The destination branch can confirm receipt from Transfer tracking.';
+    message.textContent = saveConfirmation(
+      'Product is outgoing. The destination branch can confirm receipt from Transfer tracking.',
+      'Product is marked outgoing in this browser.'
+    );
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
@@ -165,7 +168,10 @@ document.getElementById('transfer-request-form').addEventListener('submit', asyn
   if (await saveData()) {
     document.getElementById('transfer-request-form').reset();
     renderTransferPage();
-    message.textContent = 'Request saved as pending. The source branch can dispatch the requested product.';
+    message.textContent = saveConfirmation(
+      'Request saved as pending. The source branch can dispatch the requested product.',
+      'Request saved in this browser only.'
+    );
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }

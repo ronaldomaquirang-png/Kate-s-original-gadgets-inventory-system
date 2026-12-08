@@ -155,6 +155,10 @@ test('login protects pages and exposes only the assigned branch to staff', async
   const protectedPage = await fetch(context.baseUrl + '/pages/users.html', { redirect: 'manual' });
   assert.equal(protectedPage.status, 302);
   assert.equal(protectedPage.headers.get('location'), '/login.html');
+  const serviceWorker = await fetch(context.baseUrl + '/service-worker.js');
+  assert.equal(serviceWorker.status, 200);
+  assert.match(serviceWorker.headers.get('content-type'), /javascript/);
+  assert.match(await serviceWorker.text(), /kates-gadgets-offline-v1/);
   const anonymousData = await fetch(context.baseUrl + '/api/data');
   assert.equal(anonymousData.status, 401);
 
@@ -501,4 +505,51 @@ test('admin sale must match the unique phone IMEI and consume it only once', asy
   const savedState = await duplicateResponse.json();
   const duplicateSale = await saveSale(savedState, 'sale-admin-2', state.data.products[0].imeis, 1);
   assert.equal(duplicateSale.status, 400);
+});
+
+test('offline-recorded sale keeps its device time and records its sync time', async function (t) {
+  const context = await startTestServer();
+  t.after(async function () {
+    await new Promise(function (resolve, reject) {
+      context.server.close(function (error) { if (error) reject(error); else resolve(); });
+    });
+    context.server.database.close();
+  });
+
+  const admin = await signIn(context, 'admin@example.com', 'admin-password-123');
+  const stateResponse = await fetch(context.baseUrl + '/api/data', {
+    headers: { Cookie: admin.cookie }
+  });
+  const state = await stateResponse.json();
+  const recordedAt = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+  const product = state.data.products[0];
+  product.stock.North = 0;
+  state.data.sales.unshift({
+    id: 'offline-sale-1',
+    productId: product.id,
+    productName: product.name,
+    category: product.category,
+    condition: product.condition,
+    imeis: product.imeis,
+    soldBy: 'Store Admin',
+    quantity: 1,
+    price: product.price,
+    total: product.price,
+    date: recordedAt,
+    offlineRecorded: true,
+    branch: 'North'
+  });
+  const saveResponse = await fetch(context.baseUrl + '/api/data', {
+    method: 'PUT',
+    headers: authorizedHeaders(context.baseUrl, admin.cookie, {
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify({ revision: state.revision, data: state.data })
+  });
+
+  assert.equal(saveResponse.status, 200);
+  const saved = await saveResponse.json();
+  assert.equal(saved.data.sales[0].date, recordedAt);
+  assert.equal(saved.data.sales[0].offlineRecorded, true);
+  assert.ok(Date.parse(saved.data.sales[0].syncedAt) >= Date.parse(recordedAt));
 });

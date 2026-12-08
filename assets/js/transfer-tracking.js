@@ -167,7 +167,10 @@ async function updateTransferStatus(id, action, staffName) {
 
   if (await saveData()) {
     renderTrackingPage();
-    message.textContent = action === 'dispatch' ? 'Phone marked as outgoing.' : 'Phone received and branch inventory updated.';
+    message.textContent = saveConfirmation(
+      action === 'dispatch' ? 'Phone marked as outgoing.' : 'Phone received and branch inventory updated.',
+      action === 'dispatch' ? 'Phone marked outgoing in this browser.' : 'Phone receipt saved in this browser.'
+    );
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
@@ -248,7 +251,10 @@ document.getElementById('restock-form').addEventListener('submit', async functio
   if (await saveData()) {
     document.getElementById('restock-form').reset();
     renderTrackingPage();
-    message.textContent = 'Product restock recorded and added to branch inventory.';
+    message.textContent = saveConfirmation(
+      'Product restock recorded and added to branch inventory.',
+      'Product restock saved in this browser.'
+    );
     message.classList.add('success');
     window.dispatchEvent(new Event('recordschange'));
   }
