@@ -481,8 +481,9 @@ function handleApi(request, response, url, db, options) {
         } else {
           sale.date = serverSaleTime;
           delete sale.offlineRecorded;
-          delete sale.syncedAt;
-          delete sale.syncStatus;
+          sale.syncedAt = serverSaleTime;
+          sale.syncStatus = 'successful';
+          delete sale.offlinePending;
         }
       });
       markOfflineRecordsSuccessful(updated.products, serverSaleTime);

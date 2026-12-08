@@ -158,7 +158,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
   const serviceWorker = await fetch(context.baseUrl + '/service-worker.js');
   assert.equal(serviceWorker.status, 200);
   assert.match(serviceWorker.headers.get('content-type'), /javascript/);
-  assert.match(await serviceWorker.text(), /kates-gadgets-offline-v2/);
+  assert.match(await serviceWorker.text(), /kates-gadgets-offline-v3/);
   const anonymousData = await fetch(context.baseUrl + '/api/data');
   assert.equal(anonymousData.status, 401);
 
@@ -501,6 +501,9 @@ test('admin sale must match the unique phone IMEI and consume it only once', asy
   assert.equal(saved.data.sales[0].productSnapshot.specifications.brand,
     state.data.products[0].specifications.brand);
   assert.equal(saved.data.products[0].stock.North, 0);
+  assert.equal(saved.data.sales[0].syncStatus, 'successful');
+  assert.ok(saved.data.sales[0].syncedAt);
+  assert.equal(saved.data.sales[0].offlinePending, undefined);
 
   const duplicateResponse = await fetch(context.baseUrl + '/api/data', {
     headers: { Cookie: admin.cookie }

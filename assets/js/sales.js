@@ -48,7 +48,8 @@ function renderSaleRecords() {
   }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
   document.getElementById('sale-records-branch').textContent = selectedBranch || 'Choose a branch';
   document.getElementById('sale-records-body').innerHTML = sales.map(function (sale) {
-    const syncStatus = syncStatusFor(sale);
+    const syncStatus = syncStatusFor(sale) ||
+      (sale.offlineRecorded && !sale.syncedAt ? 'Pending' : (serverMode ? 'Successful' : ''));
     const syncBadge = syncStatus ? '<br><span class="status-pill ' +
       (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
     return '<tr><td>' + new Date(sale.date).toLocaleString() +

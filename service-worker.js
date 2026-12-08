@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kates-gadgets-offline-v2';
+const CACHE_NAME = 'kates-gadgets-offline-v3';
 const APP_PAGES = [
   '/main.html',
   '/pages/analytics.html',
