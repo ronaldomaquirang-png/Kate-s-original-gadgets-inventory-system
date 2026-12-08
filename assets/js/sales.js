@@ -48,8 +48,11 @@ function renderSaleRecords() {
   }).sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
   document.getElementById('sale-records-branch').textContent = selectedBranch || 'Choose a branch';
   document.getElementById('sale-records-body').innerHTML = sales.map(function (sale) {
+    const syncStatus = syncStatusFor(sale);
+    const syncBadge = syncStatus ? '<br><span class="status-pill ' +
+      (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
     return '<tr><td>' + new Date(sale.date).toLocaleString() +
-      (sale.offlineRecorded ? '<br><small>Entered offline</small>' : '') + '</td><td>' + escapeHtml(sale.productName) +
+      syncBadge + '</td><td>' + escapeHtml(sale.productName) +
       '</td><td>' + escapeHtml(sale.category) + '</td><td>' +
       productRegionMarkup(sale.productRegionCode) + '</td><td>' + escapeHtml(sale.soldBy || '—') +
       '</td><td>' + escapeHtml(formatImeis(sale) || '—') + '</td><td>' +

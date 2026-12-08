@@ -36,6 +36,19 @@ function readOfflinePending(userId) {
   return null;
 }
 
+function offlineBaseForPending(pending) {
+  if (pending.baseData) return pending.baseData;
+  const cached = readOfflineBootstrap();
+  return cached && cached.user.id === pending.userId && cached.revision === pending.revision ?
+    cached.data : null;
+}
+
+function syncStatusFor(record) {
+  if (record.offlinePending) return 'Pending';
+  if (record.syncStatus === 'successful' || (record.offlineRecorded && record.syncedAt)) return 'Successful';
+  return '';
+}
+
 const onlineBootstrap = window.__APP_BOOTSTRAP__ || null;
 const cachedBootstrap = onlineBootstrap ? null : readOfflineBootstrap();
 const appBootstrap = onlineBootstrap || cachedBootstrap;
@@ -283,23 +296,30 @@ function showOfflineStatus(message, isError) {
 
 function saveConfirmation(sharedMessage, browserMessage) {
   if (serverMode && readOfflinePending(currentUser.id)) {
-    return 'Saved on this device only; not yet shared. It will sync when your connection returns.';
+    return 'Pending — saved on this device only. It will sync when your connection returns.';
   }
   return serverMode ? sharedMessage : (browserMessage || sharedMessage);
 }
 
 function saveOfflinePending() {
   const previous = readOfflinePending(currentUser.id);
-  const savedSaleIds = new Set((persistedData && persistedData.sales || []).map(function (sale) {
-    return String(sale.id);
-  }));
-  data.sales.forEach(function (sale) {
-    if (!savedSaleIds.has(String(sale.id))) sale.offlineRecorded = true;
+  const baseData = previous ? offlineBaseForPending(previous) : persistedData;
+  const baseline = baseData || {};
+  ['products', 'events', 'sales', 'transfers', 'receipts'].forEach(function (collection) {
+    const savedById = new Map((baseline[collection] || []).map(function (record) {
+      return [String(record.id), record];
+    }));
+    data[collection].forEach(function (record) {
+      const saved = savedById.get(String(record.id));
+      if (!saved || !offlineMerge.valuesEqual(saved, record)) record.offlinePending = true;
+      if (collection === 'sales' && !saved) record.offlineRecorded = true;
+    });
   });
   const pending = {
     userId: currentUser.id,
     revision: previous ? previous.revision : dataRevision,
     version: previous && Number.isSafeInteger(previous.version) ? previous.version + 1 : 1,
+    baseData: baseData ? JSON.parse(JSON.stringify(baseData)) : null,
     data: JSON.parse(JSON.stringify(data)),
     updatedAt: new Date().toISOString()
   };
@@ -329,62 +349,132 @@ function saveOfflineBootstrap(savedData, revision) {
   }
 }
 
-async function syncOfflinePending() {
-  if (syncInProgress || !navigator.onLine || !serverMode) return false;
-  const pending = readOfflinePending(currentUser.id);
-  if (!pending) return true;
-  syncInProgress = true;
-  showOfflineStatus('Syncing changes saved on this device…', false);
+function applySharedData(savedData, revision, baselineData) {
+  data = savedData;
+  persistedData = JSON.parse(JSON.stringify(baselineData || savedData));
+  branches = data.branches;
+  dataRevision = revision;
+  if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
+  else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+  fillSharedControls();
+  window.dispatchEvent(new Event('recordschange'));
+  window.dispatchEvent(new Event('branchchange'));
+}
+
+function showSyncSuccess(message) {
+  showOfflineStatus(message, false);
+  window.setTimeout(function () {
+    if (navigator.onLine && !readOfflinePending(currentUser.id) &&
+        offlineStatusBanner && offlineStatusBanner.textContent === message) {
+      showOfflineStatus(null);
+    }
+  }, 8000);
+}
+
+async function rebaseOfflinePending(pending) {
+  const response = await fetch('/api/data', { cache: 'no-store' });
+  let latest;
   try {
-    const response = await fetch('/api/data', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ revision: pending.revision, data: pending.data })
-    });
-    let result;
-    try {
-      result = await response.json();
-    } catch {
-      throw new Error('The server returned an invalid response.');
-    }
-    if (!response.ok) {
-      throw new Error(result.error || 'The server could not sync these changes.');
-    }
-    if (!saveOfflineBootstrap(result.data, result.revision)) {
-      throw new Error('Changes reached the server, but this device could not update its offline copy.');
-    }
-    const latestPending = readOfflinePending(currentUser.id);
-    if (latestPending && latestPending.version !== pending.version) {
-      latestPending.revision = result.revision;
-      try {
-        localStorage.setItem(offlinePendingKey(currentUser.id), JSON.stringify(latestPending));
-      } catch (error) {
-        console.error('Newer offline changes could not be prepared for sync.', error);
-        showOfflineStatus('Earlier changes synced, but newer changes remain only on this device.', true);
-        return false;
-      }
-      data = latestPending.data;
-      persistedData = JSON.parse(JSON.stringify(result.data));
-      branches = data.branches;
-      dataRevision = result.revision;
-      window.setTimeout(function () { syncOfflinePending(); }, 0);
-      return true;
+    latest = await response.json();
+  } catch {
+    throw new Error('The shared inventory returned an invalid response while syncing.');
+  }
+  if (!response.ok) throw new Error(latest.error || 'The latest shared inventory could not be loaded.');
+
+  const currentPending = readOfflinePending(currentUser.id) || pending;
+  const baseData = offlineBaseForPending(currentPending);
+  if (!baseData) {
+    throw new Error('These older offline changes cannot be safely merged automatically. Keep this device and ask an administrator to reconcile them.');
+  }
+  const merged = offlineMerge.mergeOfflineSnapshots(baseData, currentPending.data, latest.data);
+  if (offlineMerge.valuesEqual(merged, latest.data)) {
+    if (!saveOfflineBootstrap(latest.data, latest.revision)) {
+      throw new Error('The changes are already in the database, but this device could not refresh its offline copy.');
     }
     localStorage.removeItem(offlinePendingKey(currentUser.id));
-    data = result.data;
-    persistedData = JSON.parse(JSON.stringify(result.data));
-    branches = data.branches;
-    dataRevision = result.revision;
-    if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
-    else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
-    fillSharedControls();
-    window.dispatchEvent(new Event('recordschange'));
-    window.dispatchEvent(new Event('branchchange'));
-    showOfflineStatus(null);
+    applySharedData(latest.data, latest.revision);
+    showSyncSuccess('Changes verified and saved to the shared database.');
+    return null;
+  }
+
+  currentPending.baseData = latest.data;
+  currentPending.revision = latest.revision;
+  currentPending.data = merged;
+  currentPending.version = Number.isSafeInteger(currentPending.version) ? currentPending.version + 1 : 1;
+  currentPending.updatedAt = new Date().toISOString();
+  try {
+    localStorage.setItem(offlinePendingKey(currentUser.id), JSON.stringify(currentPending));
+  } catch (error) {
+    console.error('Rebased offline changes could not be stored on this device.', error);
+    throw new Error('The updated pending changes could not be stored on this device.');
+  }
+  applySharedData(merged, latest.revision, latest.data);
+  showOfflineStatus('Rechecking pending changes against the latest shared inventory…', false);
+  return currentPending;
+}
+
+async function saveSyncedOfflineChanges(pending, result) {
+  if (!saveOfflineBootstrap(result.data, result.revision)) {
+    throw new Error('Changes reached the database, but this device could not update its offline copy.');
+  }
+  const latestPending = readOfflinePending(currentUser.id);
+  if (latestPending && latestPending.version !== pending.version) {
+    const merged = offlineMerge.mergeOfflineSnapshots(pending.data, latestPending.data, result.data);
+    latestPending.baseData = result.data;
+    latestPending.revision = result.revision;
+    latestPending.data = merged;
+    latestPending.version = Number.isSafeInteger(latestPending.version) ? latestPending.version + 1 : 1;
+    latestPending.updatedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(offlinePendingKey(currentUser.id), JSON.stringify(latestPending));
+    } catch (error) {
+      console.error('Newer offline changes could not be prepared for sync.', error);
+      throw new Error('Earlier changes synced, but newer changes remain only on this device.');
+    }
+    applySharedData(merged, result.revision, result.data);
+    showOfflineStatus('Earlier changes synced. Newer changes are still pending.', false);
+    window.setTimeout(function () { syncOfflinePending(); }, 0);
     return true;
+  }
+
+  localStorage.removeItem(offlinePendingKey(currentUser.id));
+  applySharedData(result.data, result.revision);
+  showSyncSuccess('Changes verified and saved to the shared database.');
+  return true;
+}
+
+async function syncOfflinePending() {
+  if (syncInProgress || !navigator.onLine || !serverMode) return false;
+  if (!readOfflinePending(currentUser.id)) return true;
+  syncInProgress = true;
+  showOfflineStatus('Checking and syncing pending changes…', false);
+  try {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const pending = readOfflinePending(currentUser.id);
+      if (!pending) return true;
+      const response = await fetch('/api/data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: pending.revision, data: pending.data })
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error('The server returned an invalid response.');
+      }
+      if (response.status === 409) {
+        const rebased = await rebaseOfflinePending(pending);
+        if (!rebased) return true;
+        continue;
+      }
+      if (!response.ok) throw new Error(result.error || 'The server could not sync these changes.');
+      return await saveSyncedOfflineChanges(pending, result);
+    }
+    throw new Error('The shared inventory kept changing. Pending changes are still saved on this device; try syncing again shortly.');
   } catch (error) {
     const message = error.message || 'Offline changes are still waiting to sync.';
-    showOfflineStatus('Changes are saved on this device but are not in the shared inventory. ' + message, true);
+    showOfflineStatus('Pending changes are not yet in the shared database. ' + message, true);
     console.error('Offline changes could not be synced.', error);
     return false;
   } finally {
@@ -404,16 +494,8 @@ async function refreshCachedOfflineState() {
     if (!response.ok) throw new Error(response.status === 401 ?
       'Sign in again when the connection is available.' : 'The shared inventory could not be refreshed.');
     const result = await response.json();
-    data = result.data;
-    persistedData = JSON.parse(JSON.stringify(result.data));
-    branches = data.branches;
-    dataRevision = result.revision;
-    if (isBranchScopedRole(currentUser.role)) currentBranch = currentUser.branch;
-    else if (!branches.includes(currentBranch)) currentBranch = branches[0] || '';
+    applySharedData(result.data, result.revision);
     saveOfflineBootstrap(result.data, result.revision);
-    fillSharedControls();
-    window.dispatchEvent(new Event('recordschange'));
-    window.dispatchEvent(new Event('branchchange'));
     showOfflineStatus(null);
   } catch (error) {
     showOfflineStatus('Showing the last copy saved on this device. ' + error.message, true);
@@ -428,7 +510,7 @@ function keepChangeOnDevice(errorMessage) {
     return false;
   }
   const reason = errorMessage ? ' ' + errorMessage : '';
-  showOfflineStatus('Changes are saved on this device only. They are not yet in the shared inventory.' + reason, true);
+  showOfflineStatus('Pending: changes are saved on this device only and are not yet in the shared inventory.' + reason, true);
   return true;
 }
 

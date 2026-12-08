@@ -228,6 +228,15 @@ function validateNewProductDetails(product, submittedProduct) {
   }
 }
 
+function markOfflineRecordsSuccessful(records, syncedAt) {
+  records.forEach(function (record) {
+    if (record.offlinePending !== true) return;
+    record.syncStatus = 'successful';
+    record.syncedAt = syncedAt;
+    delete record.offlinePending;
+  });
+}
+
 async function getSharedState(options) {
   const initializationError = await options.stateReady;
   if (initializationError) throw initializationError;
@@ -467,12 +476,19 @@ function handleApi(request, response, url, db, options) {
           }
           sale.date = new Date(recordedTime).toISOString();
           sale.syncedAt = serverSaleTime;
+          sale.syncStatus = 'successful';
+          delete sale.offlinePending;
         } else {
           sale.date = serverSaleTime;
           delete sale.offlineRecorded;
           delete sale.syncedAt;
+          delete sale.syncStatus;
         }
       });
+      markOfflineRecordsSuccessful(updated.products, serverSaleTime);
+      markOfflineRecordsSuccessful(updated.events, serverSaleTime);
+      markOfflineRecordsSuccessful(updated.transfers, serverSaleTime);
+      markOfflineRecordsSuccessful(updated.receipts, serverSaleTime);
       if (!await options.stateStore.save(state.revision, updated)) throw new HttpError(409, 'The inventory changed. Reload before saving.');
       if (user.role === 'admin') {
         const previousBranches = state.data.branches;

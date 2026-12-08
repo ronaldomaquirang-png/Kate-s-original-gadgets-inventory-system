@@ -55,5 +55,4 @@ function renderDashboard() {
 
 window.addEventListener('branchchange', renderDashboard);
 window.addEventListener('recordschange', renderDashboard);
-document.getElementById('dashboard-add-product').hidden = currentUser.role !== 'admin';
 renderDashboard();

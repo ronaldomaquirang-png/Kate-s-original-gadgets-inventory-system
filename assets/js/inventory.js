@@ -70,8 +70,11 @@ function renderInventory() {
       escapeHtml(product.id) + '">Delete</button></span>' : '<span class="muted">View only</span>';
     const conditionAndRegion = conditionLabel(product.condition) +
       (product.regionCode ? ' · ' : '');
+    const syncStatus = syncStatusFor(product);
+    const syncBadge = syncStatus ? '<span class="status-pill ' +
+      (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
     return '<tr><td><div class="table-product"><span class="product-tile">◇</span><div class="product-summary"><strong>' +
-      escapeHtml(product.name) + '</strong><div class="muted"><small>' + escapeHtml(conditionAndRegion) +
+      escapeHtml(product.name) + '</strong> ' + syncBadge + '<div class="muted"><small>' + escapeHtml(conditionAndRegion) +
       (product.regionCode ? productRegionMarkup(product.regionCode) : '') + '</small></div>' + (specificationRows ?
       '<details class="product-specifications"><summary>View specifications</summary><dl>' +
       specificationRows + '</dl></details>' : '') +

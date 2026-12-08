@@ -158,7 +158,7 @@ test('login protects pages and exposes only the assigned branch to staff', async
   const serviceWorker = await fetch(context.baseUrl + '/service-worker.js');
   assert.equal(serviceWorker.status, 200);
   assert.match(serviceWorker.headers.get('content-type'), /javascript/);
-  assert.match(await serviceWorker.text(), /kates-gadgets-offline-v1/);
+  assert.match(await serviceWorker.text(), /kates-gadgets-offline-v2/);
   const anonymousData = await fetch(context.baseUrl + '/api/data');
   assert.equal(anonymousData.status, 401);
 
@@ -341,6 +341,7 @@ test('admin can register custom IMEI products and new products require an IMEI',
   const newPhone = Object.assign({}, state.data.products[0], {
     id: 'product-2',
     imeis: ['111111111111111', '111111111111112'],
+    offlinePending: true,
     stock: { North: 1, South: 0 }
   });
   state.data.products.push(newPhone);
@@ -368,6 +369,8 @@ test('admin can register custom IMEI products and new products require an IMEI',
   assert.equal(saved.data.products[1].stock.North, 1);
   assert.equal(saved.data.products[1].registeredBy, 'Store Admin');
   assert.ok(saved.data.products[1].registeredAt);
+  assert.equal(saved.data.products[1].syncStatus, 'successful');
+  assert.equal(saved.data.products[1].offlinePending, undefined);
   assert.ok(saved.data.categories.includes('Phones'));
   assert.ok(saved.data.brands.includes('Apple'));
 
@@ -537,7 +540,17 @@ test('offline-recorded sale keeps its device time and records its sync time', as
     total: product.price,
     date: recordedAt,
     offlineRecorded: true,
+    offlinePending: true,
     branch: 'North'
+  });
+  state.data.events.unshift({
+    id: 'offline-sale-event-1',
+    type: 'sale',
+    title: 'Sale recorded',
+    detail: 'Phone',
+    branch: 'North',
+    date: recordedAt,
+    offlinePending: true
   });
   const saveResponse = await fetch(context.baseUrl + '/api/data', {
     method: 'PUT',
@@ -552,4 +565,8 @@ test('offline-recorded sale keeps its device time and records its sync time', as
   assert.equal(saved.data.sales[0].date, recordedAt);
   assert.equal(saved.data.sales[0].offlineRecorded, true);
   assert.ok(Date.parse(saved.data.sales[0].syncedAt) >= Date.parse(recordedAt));
+  assert.equal(saved.data.sales[0].syncStatus, 'successful');
+  assert.equal(saved.data.sales[0].offlinePending, undefined);
+  assert.equal(saved.data.events[0].syncStatus, 'successful');
+  assert.equal(saved.data.events[0].offlinePending, undefined);
 });

@@ -27,9 +27,12 @@ function renderTransferRows(transfers, includeAction) {
 
     const person = includeAction === 'dispatch' ? transfer.requestedBy : transfer.transferredBy;
     const eventDate = includeAction === 'receive' ? transfer.dispatchedAt : transfer.requestedAt;
+    const syncStatus = syncStatusFor(transfer);
+    const syncBadge = syncStatus ? '<span class="status-pill ' +
+      (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
     return '<tr><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
       '</td><td>' + escapeHtml(transfer.productName) + (transfer.note ? '<small class="transfer-note">' +
-      escapeHtml(transfer.note) + '</small>' : '') + '</td><td>' +
+      escapeHtml(transfer.note) + '</small>' : '') + syncBadge + '</td><td>' +
       escapeHtml(formatImeis(transfer) || (canTrackProduct ? productIdentifierText(transfer) : 'Legacy quantity record')) +
       '</td><td>' + escapeHtml(person || '—') + '</td><td>' +
       (eventDate ? formatDate(eventDate) : '—') + '</td><td>' + action + '</td></tr>';
@@ -58,8 +61,11 @@ function renderTrackingPage() {
   document.getElementById('outgoing-empty').hidden = outgoing.length > 0;
 
   document.getElementById('completed-transfers-body').innerHTML = completed.map(function (transfer) {
+    const syncStatus = syncStatusFor(transfer);
+    const syncBadge = syncStatus ? '<span class="status-pill ' +
+      (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
     return '<tr class="received-transfer-row"><td>' + escapeHtml(transfer.fromBranch) + '</td><td>' + escapeHtml(transfer.toBranch) +
-      '</td><td>' + escapeHtml(transfer.productName) + '</td><td>' +
+      '</td><td>' + escapeHtml(transfer.productName) + syncBadge + '</td><td>' +
       escapeHtml(formatImeis(transfer) || productIdentifierText(transfer)) +
       '</td><td>' + escapeHtml(transfer.receivedBy || '—') + '</td><td>' +
       (transfer.receivedAt ? formatDate(transfer.receivedAt) : '—') + '</td></tr>';
@@ -79,7 +85,10 @@ function renderTrackingPage() {
   updateRestockIdentifierFields();
 
   document.getElementById('restock-body').innerHTML = receipts.map(function (receipt) {
-    return '<tr><td>' + formatDate(receipt.date) + '</td><td>' + escapeHtml(receipt.productName) +
+    const syncStatus = syncStatusFor(receipt);
+    const syncBadge = syncStatus ? '<span class="status-pill ' +
+      (syncStatus === 'Pending' ? 'status-low' : 'status-ok') + '">' + syncStatus + '</span>' : '';
+    return '<tr><td>' + formatDate(receipt.date) + syncBadge + '</td><td>' + escapeHtml(receipt.productName) +
       '</td><td>' + escapeHtml(formatImeis(receipt) || productIdentifierText(receipt)) + '</td><td>' +
       escapeHtml(receipt.supplier) + '</td><td>' + escapeHtml(receipt.receivedBy) +
       '</td><td>' + escapeHtml(receipt.note || '—') + '</td></tr>';
