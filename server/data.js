@@ -281,6 +281,12 @@ function validateActor(record, field, user) {
   }
 }
 
+function removeSyncMetadata(record) {
+  ['offlinePending', 'syncStatus', 'syncedAt'].forEach(function (field) {
+    delete record[field];
+  });
+}
+
 function mergeStaffData(currentData, submitted, user) {
   const branch = user.branch;
   if (!branch || !currentData.branches.includes(branch)) throw new Error('Your account is not assigned to an active branch.');
@@ -311,6 +317,8 @@ function mergeStaffData(currentData, submitted, user) {
     const nextWithoutStock = clone(nextProduct);
     delete oldWithoutStock.stock;
     delete nextWithoutStock.stock;
+    removeSyncMetadata(oldWithoutStock);
+    removeSyncMetadata(nextWithoutStock);
     if (!isDeepStrictEqual(oldWithoutStock, nextWithoutStock)) {
       throw new Error('Staff cannot edit product details.');
     }
@@ -365,6 +373,8 @@ function mergeStaffData(currentData, submitted, user) {
       delete expectedProduct[field];
       delete comparableProduct[field];
     });
+    removeSyncMetadata(expectedProduct);
+    removeSyncMetadata(comparableProduct);
     if (!isDeepStrictEqual(comparableProduct, expectedProduct)) {
       throw new Error('Restocked phone details must match the selected product.');
     }

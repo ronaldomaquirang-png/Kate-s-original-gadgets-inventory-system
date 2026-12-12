@@ -195,6 +195,33 @@ test('staff sale consumes the exact IMEI at their assigned branch', function () 
   assert.deepEqual(merged.sales[0].imeis, ['111111111111111', '111111111111112']);
 });
 
+test('staff offline sale sync metadata does not count as a product edit', function () {
+  const current = fixture();
+  const submitted = projectDataForUser(current, staff);
+  const sale = validSale();
+  sale.offlineRecorded = true;
+  sale.offlinePending = true;
+  submitted.sales.unshift(sale);
+  submitted.products[0].stock.North = 0;
+  submitted.products[0].offlinePending = true;
+  submitted.events.unshift({
+    id: 'event-1',
+    type: 'sale',
+    title: 'Sale recorded',
+    detail: 'Phone',
+    branch: 'North',
+    date: sale.date,
+    offlinePending: true
+  });
+
+  const merged = mergeStaffData(current, submitted, staff);
+
+  assert.equal(merged.products[0].stock.North, 0);
+  assert.equal(merged.sales[0].offlineRecorded, true);
+  assert.equal(merged.sales[0].offlinePending, true);
+  assert.equal(merged.events[0].offlinePending, true);
+});
+
 test('staff cannot change another branch stock or impersonate a seller', function () {
   const current = fixture();
   const submitted = projectDataForUser(current, staff);
